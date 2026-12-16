@@ -538,6 +538,8 @@ const SubscribersPage: React.FC = () => {
   const [selectedSubscriberForNote, setSelectedSubscriberForNote] = useState<Subscriber | null>(null);
   const [selectedSubscriberForRenewal, setSelectedSubscriberForRenewal] = useState<Subscriber | null>(null);
   const [renewalViaSasTab, setRenewalViaSasTab] = useState(false);
+  /** true فقط عند فتح التفعيل من أيقونة الجدول — يستدعي لوحة FTTH الحقيقية */
+  const [ftthDirectPanelActivate, setFtthDirectPanelActivate] = useState(false);
   const [sasLinkLoading, setSasLinkLoading] = useState(false);
   const [lastReceipt, setLastReceipt] = useState<any>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -1802,6 +1804,7 @@ const SubscribersPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['pin-card-activations'] });
     setShowRenewalModal(false);
     setRenewalViaSasTab(false);
+    setFtthDirectPanelActivate(false);
     setRenewalSource('package');
     setSelectedIds([]);
 
@@ -2736,7 +2739,8 @@ const SubscribersPage: React.FC = () => {
       subscribers?.find((s) => s.id === payload.subscriberId) ??
       null;
 
-    if (isSubscriberFtthReseller(targetSubscriber) && online) {
+    // التفعيل الحقيقي على لوحة FTTH فقط عند الفتح من أيقونة الجدول
+    if (ftthDirectPanelActivate && isSubscriberFtthReseller(targetSubscriber) && online) {
       setFtthPanelActivating(true);
       try {
         const months = Math.max(1, Math.round((payload.renewalPeriod || 30) / 30));
@@ -2767,7 +2771,7 @@ const SubscribersPage: React.FC = () => {
     await executeRenewalSubmission(payload);
   };
 
-  const openRenewalModalForSubscriber = (subscriber: Subscriber) => {
+  const openRenewalModalForSubscriber = (subscriber: Subscriber, options?: { ftthDirectPanel?: boolean }) => {
     setSelectedSubscriberForRenewal(subscriber);
     setRenewalData((prev) => ({
       ...prev,
@@ -2776,6 +2780,7 @@ const SubscribersPage: React.FC = () => {
     }));
     setMasterInvoiceFileName('');
     setRenewalViaSasTab(false);
+    setFtthDirectPanelActivate(!!options?.ftthDirectPanel && isSubscriberFtthReseller(subscriber));
     setShowRenewalModal(true);
   };
 
@@ -3343,6 +3348,7 @@ const SubscribersPage: React.FC = () => {
         subscriberId: selectedIds[0]
       }));
       setRenewalViaSasTab(false);
+      setFtthDirectPanelActivate(false);
       setShowRenewalModal(true);
     } else {
       selectedIds.forEach(subscriberId => {
@@ -3396,7 +3402,19 @@ const SubscribersPage: React.FC = () => {
         return;
       }
       if (serviceType === ServiceType.Ftth) {
-        // تفعيل مباشر عبر API عند التأكيد — لا نفتح لوحة FTTH الخارجية
+        // من الإجراءات: تفعيل يدوي — فتح لوحة FTTH الخارجية دون استدعاء API التفعيل
+        const activationUrl = (data as { activationUrl?: string; ftthBaseUrl?: string })?.activationUrl;
+        const subscriberIdVal = String(
+          subscriberToRenew.ftthSubscriptionId ?? subscriberToRenew.secruptionId ?? ''
+        ).trim();
+        const urlToOpen =
+          activationUrl ||
+          (subscriberIdVal
+            ? `${String((data as { ftthBaseUrl?: string })?.ftthBaseUrl || 'https://admin.ftth.iq').replace(/\/$/, '')}/customer-details/${encodeURIComponent(subscriberIdVal)}/details/view`
+            : null);
+        if (urlToOpen) {
+          window.open(urlToOpen, '_blank');
+        }
         setSelectedSubscriberForRenewal(subscriberToRenew);
         setRenewalData((prev) => ({
           ...prev,
@@ -3404,9 +3422,10 @@ const SubscribersPage: React.FC = () => {
           masterInvoiceImageUrl: undefined,
         }));
         setMasterInvoiceFileName('');
-        setRenewalViaSasTab(false);
+        setFtthDirectPanelActivate(false);
+        setRenewalViaSasTab(true);
         setShowRenewalModal(true);
-        showInfo('FTTH', 'أكمل خطوات التفعيل ثم أكّد بـ «نعم» ليتم التفعيل مباشرة على لوحة FTTH.');
+        showInfo('FTTH', 'تم فتح صفحة تفاصيل الزبون في FTTH. أكمل الإجراء هناك ثم اضغط «تم التفعيل» هنا.');
         return;
       }
       if (serviceType === ServiceType.Earthlink) {
@@ -4111,7 +4130,7 @@ const SubscribersPage: React.FC = () => {
                       onClick={(e) => {
                         e.stopPropagation();
                         if (isSubscriberFtthReseller(subscriber)) {
-                          openRenewalModalForSubscriber(subscriber);
+                          openRenewalModalForSubscriber(subscriber, { ftthDirectPanel: true });
                         } else if (subscriber.agentResellerId) {
                           void openActivationLinkWithReseller(subscriber.id, subscriber.agentResellerId);
                         } else if (myResellers.length === 1) {
@@ -4598,7 +4617,7 @@ const SubscribersPage: React.FC = () => {
                 )}
               </h2>
               <button
-                onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); }}
+                onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelActivate(false); }}
                 className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors"
               >
                 <X className="h-5 w-5 text-gray-500 dark:text-gray-400" />
@@ -4623,7 +4642,7 @@ const SubscribersPage: React.FC = () => {
                     لم يتم العثور على بيانات المشترك المحدد. تأكد من أن المشترك موجود في القائمة.
                   </p>
                   <button
-                    onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); }}
+                    onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelActivate(false); }}
                     className="mt-3 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors"
                   >
                     إغلاق
@@ -5021,7 +5040,7 @@ const SubscribersPage: React.FC = () => {
                     فاتورة الماستر: {renewalData.masterInvoiceImageUrl ? 'تم الرفع' : 'مطلوب رفع الصورة من مرحلة نوع الدفع'}
                   </p>
                 )}
-                {isRenewalSubscriberFtth && (
+                {ftthDirectPanelActivate && isRenewalSubscriberFtth && (
                   <p className="text-blue-700 dark:text-blue-300">
                     بعد التأكيد سيتم التفعيل مباشرة على لوحة FTTH.
                   </p>
@@ -5646,7 +5665,7 @@ const SubscribersPage: React.FC = () => {
                 <div className="flex items-center gap-3">
                 <button
                   type="button"
-                    onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); }}
+                    onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelActivate(false); }}
                   className="px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-md transition-colors"
                 >
                   إلغاء
@@ -5753,7 +5772,7 @@ const SubscribersPage: React.FC = () => {
                     </span>
                   </p>
                 )}
-                {isRenewalSubscriberFtth && (
+                {ftthDirectPanelActivate && isRenewalSubscriberFtth && (
                   <p className="text-xs text-blue-700 dark:text-blue-300 pt-1">
                     سيتم التفعيل مباشرة على لوحة FTTH بعد التأكيد.
                   </p>
