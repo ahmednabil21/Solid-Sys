@@ -897,11 +897,14 @@ const ReceiptsPage: React.FC = () => {
                     <span className="text-gray-600 dark:text-gray-400">دين الاشتراك:</span>
                     <span className="text-red-600 dark:text-red-400">{formatNumber(selectedReceipt.remainingAmount || 0, { suffix: ' د.ع' })}</span>
                   </div>
-                  {(selectedReceipt.serviceFeesName || selectedReceipt.serviceFeesId) && (
+                  {((selectedReceipt.serviceFeesPrice ?? 0) > 0
+                    || (selectedReceipt.serviceFeesAmountPaid ?? 0) > 0
+                    || !!selectedReceipt.serviceFeesName
+                    || !!selectedReceipt.serviceFeesId) && (
                     <div className="border-t border-gray-200 dark:border-gray-600 pt-2 mt-2 space-y-2">
                       <div className="flex justify-between">
                         <span className="text-gray-600 dark:text-gray-400">أجور الخدمة:</span>
-                        <span className="font-medium text-gray-900 dark:text-white">{selectedReceipt.serviceFeesName || '—'}</span>
+                        <span className="font-medium text-gray-900 dark:text-white">{selectedReceipt.serviceFeesName || 'أجور الخدمة'}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-600 dark:text-gray-400">سعر الخدمة:</span>

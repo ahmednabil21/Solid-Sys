@@ -53,6 +53,8 @@ import {
   Check,
   Info,
   FileSpreadsheet,
+  Zap,
+  Upload,
 } from 'lucide-react';
 
 const SUBSCRIBERS_TABLE_COLUMNS: { id: string; label: string }[] = [
@@ -700,7 +702,11 @@ const SubscribersPage: React.FC = () => {
     serviceFeesAmountPaid: undefined,
     activationPaymentMethod: ActivationPaymentMethod.Cash,
     activationChannel: RenewalActivationChannel.Normal,
+    masterInvoiceImageUrl: undefined,
   });
+  const [masterInvoiceFileName, setMasterInvoiceFileName] = useState<string>('');
+  const [masterInvoiceUploading, setMasterInvoiceUploading] = useState(false);
+  const [ftthPanelActivating, setFtthPanelActivating] = useState(false);
   /** مفعّل = تُضاف أجور الخدمة للفاتورة؛ مطفأ = لا يُحسب ولا يُسجَّل دين */
   const [activationServiceFeesEnabled, setActivationServiceFeesEnabled] = useState<Record<string, boolean>>({});
   /** واصل/غير واصل لكل أجر مفعّل — غير واصل = يُسجَّل كدين على المشترك */
@@ -1834,7 +1840,11 @@ const SubscribersPage: React.FC = () => {
       serviceFeesAmountPaid: undefined,
       activationPaymentMethod: ActivationPaymentMethod.Cash,
       activationChannel: RenewalActivationChannel.Normal,
+      masterInvoiceImageUrl: undefined,
     });
+    setMasterInvoiceFileName('');
+    setMasterInvoiceUploading(false);
+    setFtthPanelActivating(false);
     setActivationServiceFeesEnabled({});
     setFtthCompareSyncContext(null);
     setFtthSyncPeriods([]);
@@ -2390,10 +2400,12 @@ const SubscribersPage: React.FC = () => {
       : selectedProfile?.salePrice || 0;
     if (!renewalData.pinCardId && !selectedProfile) return;
     setRenewalAmountFullyReceived(false);
+    setMasterInvoiceFileName('');
     setRenewalData((prev) => ({
       ...prev,
       activationChannel: RenewalActivationChannel.Normal,
       activationPaymentMethod: ActivationPaymentMethod.Deferred,
+      masterInvoiceImageUrl: undefined,
       ...applyRenewalAmountsForProfile(salePrice, false, false),
     }));
   };
@@ -2554,6 +2566,47 @@ const SubscribersPage: React.FC = () => {
     setRenewalModalStep(1);
   };
 
+  const isSubscriberFtthReseller = React.useCallback(
+    (subscriber: Subscriber | null | undefined) => {
+      if (!subscriber) return false;
+      const resellerId = (subscriber.agentResellerId ?? '').trim();
+      if (resellerId) {
+        const reseller = myResellers.find((r) => r.id === resellerId);
+        if (reseller) return reseller.serviceType === ServiceType.Ftth;
+      }
+      return myAgent?.serviceType === ServiceType.Ftth;
+    },
+    [myResellers, myAgent?.serviceType],
+  );
+
+  const isRenewalSubscriberFtth = isSubscriberFtthReseller(selectedSubscriber);
+
+  const clearMasterInvoice = () => {
+    setMasterInvoiceFileName('');
+    setRenewalData((prev) => ({ ...prev, masterInvoiceImageUrl: undefined }));
+  };
+
+  const handleMasterInvoiceUpload = async (file: File | null) => {
+    if (!file) {
+      clearMasterInvoice();
+      return;
+    }
+    setMasterInvoiceUploading(true);
+    try {
+      const result = await apiService.uploadMasterInvoice(file);
+      const url = (result?.url ?? '').trim();
+      if (!url) throw new Error('لم يُرجع الخادم مسار الصورة.');
+      setMasterInvoiceFileName(file.name);
+      setRenewalData((prev) => ({ ...prev, masterInvoiceImageUrl: url }));
+      showSuccess('فاتورة الماستر', 'تم رفع صورة الفاتورة بنجاح.');
+    } catch (err: unknown) {
+      clearMasterInvoice();
+      showError('رفع فاتورة الماستر', ApiService.showError(err));
+    } finally {
+      setMasterInvoiceUploading(false);
+    }
+  };
+
   const buildEnhancedRenewalData = (): RenewalData | null => {
     const isPinActivation = !!renewalData.pinCardId;
     const selectedProfile = renewalInfo?.availableProfiles?.find((p) => p.id === renewalData.newProfileId);
@@ -2563,6 +2616,11 @@ const SubscribersPage: React.FC = () => {
     const isDeferred = renewalData.activationPaymentMethod === ActivationPaymentMethod.Deferred;
     const isCustomerWallet =
       (renewalData.activationChannel ?? RenewalActivationChannel.Normal) === RenewalActivationChannel.CustomerWallet;
+    const paymentMethod = isExtension
+      ? ActivationPaymentMethod.Cash
+      : isCustomerWallet
+        ? ActivationPaymentMethod.CustomerWallet
+        : (renewalData.activationPaymentMethod ?? ActivationPaymentMethod.Cash);
 
     const serviceFeesItems = enabledActivationServiceFees.map((fee) => {
       const price = fee.price ?? 0;
@@ -2604,11 +2662,11 @@ const SubscribersPage: React.FC = () => {
       activationChannel: isExtension
         ? RenewalActivationChannel.Normal
         : (renewalData.activationChannel ?? RenewalActivationChannel.Normal),
-      activationPaymentMethod: isExtension
-        ? ActivationPaymentMethod.Cash
-        : isCustomerWallet
-          ? ActivationPaymentMethod.CustomerWallet
-          : (renewalData.activationPaymentMethod ?? ActivationPaymentMethod.Cash),
+      activationPaymentMethod: paymentMethod,
+      masterInvoiceImageUrl:
+        paymentMethod === ActivationPaymentMethod.Master
+          ? renewalData.masterInvoiceImageUrl
+          : undefined,
       renewalDate: ftthCompareSyncContext && ftthSyncPeriods.length === 1
         ? ftthSyncPeriods[0]?.renewalDate
         : renewalData.renewalDate,
@@ -2646,15 +2704,78 @@ const SubscribersPage: React.FC = () => {
       return;
     }
 
+    if (
+      enhancedRenewalData.activationPaymentMethod === ActivationPaymentMethod.Master &&
+      !String(enhancedRenewalData.masterInvoiceImageUrl ?? '').trim()
+    ) {
+      showError('فاتورة الماستر', 'يرجى رفع صورة فاتورة الماستر قبل التأكيد.');
+      return;
+    }
+
     setPendingRenewalSubmit(enhancedRenewalData);
     setShowRenewalConfirmModal(true);
   };
 
   const handleRenewalConfirmSubmit = async () => {
     if (!pendingRenewalSubmit) return;
+    const payload = pendingRenewalSubmit;
+
+    if (
+      payload.activationPaymentMethod === ActivationPaymentMethod.Master &&
+      !String(payload.masterInvoiceImageUrl ?? '').trim()
+    ) {
+      showError('فاتورة الماستر', 'يرجى رفع صورة فاتورة الماستر قبل التأكيد.');
+      return;
+    }
+
     setShowRenewalConfirmModal(false);
-    await executeRenewalSubmission(pendingRenewalSubmit);
+
+    const targetSubscriber =
+      selectedSubscriber ??
+      subscribers?.find((s) => s.id === payload.subscriberId) ??
+      null;
+
+    if (isSubscriberFtthReseller(targetSubscriber) && online) {
+      setFtthPanelActivating(true);
+      try {
+        const months = Math.max(1, Math.round((payload.renewalPeriod || 30) / 30));
+        await apiService.activateSubscriberOnFtthPanel(payload.subscriberId, {
+          newProfileId: payload.newProfileId || undefined,
+          commitmentPeriodMonths: months,
+        });
+        showSuccess('تم التفعيل بنجاح', 'تم تفعيل المشترك على لوحة FTTH بنجاح.');
+      } catch (err: unknown) {
+        setFtthPanelActivating(false);
+        setPendingRenewalSubmit(null);
+        const msg = ApiService.showError(err);
+        if (/insufficient|رصيد غير كاف/i.test(msg)) {
+          showError(
+            'لا يمكن تفعيل المشترك على FTTH',
+            'رصيد لوحة FTTH غير كافٍ. عبّئ رصيد الرسيلر في لوحة الوطني ثم أعد المحاولة.',
+          );
+        } else {
+          showError('تفعيل FTTH', msg);
+        }
+        return;
+      } finally {
+        setFtthPanelActivating(false);
+      }
+    }
+
     setPendingRenewalSubmit(null);
+    await executeRenewalSubmission(payload);
+  };
+
+  const openRenewalModalForSubscriber = (subscriber: Subscriber) => {
+    setSelectedSubscriberForRenewal(subscriber);
+    setRenewalData((prev) => ({
+      ...prev,
+      subscriberId: subscriber.id,
+      masterInvoiceImageUrl: undefined,
+    }));
+    setMasterInvoiceFileName('');
+    setRenewalViaSasTab(false);
+    setShowRenewalModal(true);
   };
 
   // دالة لإنشاء QR Code كـ base64
@@ -3275,24 +3396,17 @@ const SubscribersPage: React.FC = () => {
         return;
       }
       if (serviceType === ServiceType.Ftth) {
-        const subscriberIdVal = String(
-          subscriberToRenew.ftthSubscriptionId ?? subscriberToRenew.secruptionId ?? (data as any)?.secruptionId ?? ''
-        ).trim();
-        const urlToOpen =
-          activationUrl ||
-          (subscriberIdVal
-            ? `${String((data as any)?.ftthBaseUrl || 'https://admin.ftth.iq').replace(/\/$/, '')}/customer-details/${encodeURIComponent(subscriberIdVal)}/details/view`
-            : null);
-        if (!urlToOpen) {
-          showError('FTTH', 'معرف المشترك (FtthSubscriptionId أو SecruptionId) غير موجود.');
-          return;
-        }
-        window.open(urlToOpen, '_blank');
+        // تفعيل مباشر عبر API عند التأكيد — لا نفتح لوحة FTTH الخارجية
         setSelectedSubscriberForRenewal(subscriberToRenew);
-        setRenewalData(prev => ({ ...prev, subscriberId }));
-        setRenewalViaSasTab(true);
+        setRenewalData((prev) => ({
+          ...prev,
+          subscriberId,
+          masterInvoiceImageUrl: undefined,
+        }));
+        setMasterInvoiceFileName('');
+        setRenewalViaSasTab(false);
         setShowRenewalModal(true);
-        showInfo('FTTH', 'تم فتح صفحة تفاصيل الزبون في FTTH. أكمل الإجراء هناك ثم اضغط «تم التفعيل» هنا.');
+        showInfo('FTTH', 'أكمل خطوات التفعيل ثم أكّد بـ «نعم» ليتم التفعيل مباشرة على لوحة FTTH.');
         return;
       }
       if (serviceType === ServiceType.Earthlink) {
@@ -3994,8 +4108,33 @@ const SubscribersPage: React.FC = () => {
                     </div>
                   </td>
                   <td className={`px-2 sm:px-4 lg:px-6 py-2 sm:py-4 whitespace-nowrap ${col('subscriber')}`}>
-                    <div className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white">
-                      {subscriber.fullName || '—'}
+                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-gray-900 dark:text-white">
+                      <span className="truncate max-w-[10rem] sm:max-w-[14rem]">
+                        {subscriber.fullName || '—'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isSubscriberFtthReseller(subscriber)) {
+                            openRenewalModalForSubscriber(subscriber);
+                          } else if (subscriber.agentResellerId) {
+                            void openActivationLinkWithReseller(subscriber.id, subscriber.agentResellerId);
+                          } else if (myResellers.length === 1) {
+                            void openActivationLinkWithReseller(subscriber.id, myResellers[0].id);
+                          } else if (myResellers.length > 1) {
+                            setPendingActivateSubscriberId(subscriber.id);
+                            setShowResellerPickerModal(true);
+                          } else {
+                            openRenewalModalForSubscriber(subscriber);
+                          }
+                        }}
+                        className="inline-flex items-center justify-center p-1 rounded-md text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/30 dark:text-amber-400 transition-colors flex-shrink-0"
+                        title="تفعيل المشترك"
+                        aria-label="تفعيل المشترك"
+                      >
+                        <Zap className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      </button>
                     </div>
                   </td>
                   <td className={`px-2 sm:px-4 lg:px-6 py-2 sm:py-4 whitespace-nowrap text-xs sm:text-sm ${col('username')}`}>
@@ -4748,10 +4887,12 @@ const SubscribersPage: React.FC = () => {
                             const salePrice = renewalData.pinCardId
                               ? (pinPricing?.subscriberCost ?? 0)
                               : selectedProfile?.salePrice || 0;
+                            setMasterInvoiceFileName('');
                             setRenewalData((prev) => ({
                               ...prev,
                               activationChannel: RenewalActivationChannel.Normal,
                               activationPaymentMethod: ActivationPaymentMethod.Cash,
+                              masterInvoiceImageUrl: undefined,
                               ...applyRenewalAmountsForProfile(salePrice, false, renewalAmountFullyReceived),
                             }));
                           }}
@@ -4798,6 +4939,43 @@ const SubscribersPage: React.FC = () => {
                           آجل
                         </button>
                       </div>
+                      {renewalData.activationPaymentMethod === ActivationPaymentMethod.Master && (
+                        <div className="mt-4 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/20 p-4 space-y-3">
+                          <label className="block text-sm font-medium text-gray-800 dark:text-gray-200">
+                            صورة فاتورة الماستر *
+                          </label>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label className={`inline-flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium cursor-pointer transition-colors ${
+                              masterInvoiceUploading
+                                ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                                : 'bg-primary-600 hover:bg-primary-700 text-white'
+                            }`}>
+                              <Upload className="h-4 w-4" />
+                              {masterInvoiceUploading ? 'جاري الرفع...' : 'رفع الصورة'}
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,application/pdf"
+                                className="hidden"
+                                disabled={masterInvoiceUploading}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0] ?? null;
+                                  void handleMasterInvoiceUpload(file);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                            {renewalData.masterInvoiceImageUrl ? (
+                              <span className="text-sm text-green-700 dark:text-green-400 truncate max-w-[16rem]">
+                                ✓ {masterInvoiceFileName || 'تم الرفع'}
+                              </span>
+                            ) : (
+                              <span className="text-sm text-gray-500 dark:text-gray-400">
+                                ارفع الفاتورة ثم أكمل التفعيل
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
@@ -4833,6 +5011,16 @@ const SubscribersPage: React.FC = () => {
                           ? 'آجل'
                           : 'كاش'}
                 </p>
+                {renewalData.activationPaymentMethod === ActivationPaymentMethod.Master && (
+                  <p className={renewalData.masterInvoiceImageUrl ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-300'}>
+                    فاتورة الماستر: {renewalData.masterInvoiceImageUrl ? 'تم الرفع' : 'مطلوب رفع الصورة من مرحلة نوع الدفع'}
+                  </p>
+                )}
+                {isRenewalSubscriberFtth && (
+                  <p className="text-blue-700 dark:text-blue-300">
+                    بعد التأكيد سيتم التفعيل مباشرة على لوحة FTTH.
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -5552,6 +5740,19 @@ const SubscribersPage: React.FC = () => {
                             : 'كاش'}
                   </span>
                 </p>
+                {pendingRenewalSubmit.activationPaymentMethod === ActivationPaymentMethod.Master && (
+                  <p>
+                    <span className="text-gray-500 dark:text-gray-400">فاتورة الماستر:</span>{' '}
+                    <span className="font-medium text-green-700 dark:text-green-400">
+                      {pendingRenewalSubmit.masterInvoiceImageUrl ? 'تم الرفع' : 'غير مرفوعة'}
+                    </span>
+                  </p>
+                )}
+                {isRenewalSubscriberFtth && (
+                  <p className="text-xs text-blue-700 dark:text-blue-300 pt-1">
+                    سيتم التفعيل مباشرة على لوحة FTTH بعد التأكيد.
+                  </p>
+                )}
                 {!isRenewalExtensionProfile && (
                   <>
                     <p>
@@ -5621,11 +5822,11 @@ const SubscribersPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={handleRenewalConfirmSubmit}
-                disabled={createRenewalMutation.isPending || ftthSyncSubmitting}
+                onClick={() => void handleRenewalConfirmSubmit()}
+                disabled={createRenewalMutation.isPending || ftthSyncSubmitting || ftthPanelActivating || masterInvoiceUploading}
                 className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {(createRenewalMutation.isPending || ftthSyncSubmitting) ? 'جاري التفعيل...' : 'نعم، تأكيد'}
+                {(createRenewalMutation.isPending || ftthSyncSubmitting || ftthPanelActivating) ? 'جاري التفعيل...' : 'نعم، تأكيد'}
               </button>
             </div>
           </div>
@@ -5701,12 +5902,15 @@ const SubscribersPage: React.FC = () => {
                     {formatNumber(lastReceipt.remainingAmount ?? Math.max(0, (lastReceipt.finalPrice ?? 0) - (lastReceipt.amountPaid ?? 0)), { suffix: ' د.ع' })}
                   </span>
                 </div>
-                {(lastReceipt.serviceFeesName || lastReceipt.serviceFeesId) && (
+                {((lastReceipt.serviceFeesPrice ?? 0) > 0
+                  || (lastReceipt.serviceFeesAmountPaid ?? 0) > 0
+                  || !!lastReceipt.serviceFeesName
+                  || !!lastReceipt.serviceFeesId) && (
                   <>
                     <div className="border-t border-gray-200 dark:border-gray-600 pt-2 mt-2 space-y-2">
                       <div className="flex justify-between">
                         <span className="text-gray-600 dark:text-gray-400">أجور الخدمة:</span>
-                        <span className="font-medium text-gray-900 dark:text-white">{lastReceipt.serviceFeesName || '—'}</span>
+                        <span className="font-medium text-gray-900 dark:text-white">{lastReceipt.serviceFeesName || 'أجور الخدمة'}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-600 dark:text-gray-400">سعر الخدمة:</span>

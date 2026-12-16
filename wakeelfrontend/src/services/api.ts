@@ -2670,6 +2670,7 @@ class ApiService {
         renewalDate: renewalData.renewalDate ? `${renewalData.renewalDate}T00:00:00` : null,
         newExpirationDate: renewalData.newExpirationDate ? `${renewalData.newExpirationDate}T00:00:00` : null,
         pinCardId: renewalData.pinCardId || null,
+        masterInvoiceImageUrl: renewalData.masterInvoiceImageUrl || null,
       };
       
       const response: AxiosResponse<any> = await this.api.post('/renewals', payload);
@@ -2685,6 +2686,25 @@ class ApiService {
     }
   }
 
+  /** تفعيل مباشر على لوحة FTTH — فقط لرسيلرات ServiceType.Ftth */
+  async activateSubscriberOnFtthPanel(
+    subscriberId: string,
+    body?: { newProfileId?: string; commitmentPeriodMonths?: number },
+  ): Promise<{ success: boolean; message: string; simulatedPrice?: number; requestId?: string; subscriptionId?: string }> {
+    const response = await this.api.post(`/subscribers/${subscriberId}/ftth-panel-activate`, body ?? {});
+    return response.data;
+  }
+
+  /** رفع صورة فاتورة الماستر قبل تأكيد التفعيل */
+  async uploadMasterInvoice(file: File): Promise<{ url: string; message?: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await this.api.post<{ url: string; message?: string }>('/renewals/master-invoice', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    });
+    return response.data;
+  }
 
   /** إحصائيات المشتركين للوحة التحكم + الوارد */
   async getSubscribersDashboard(params?: {

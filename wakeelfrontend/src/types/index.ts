@@ -2508,6 +2508,8 @@ export interface RenewalData {
   newExpirationDate?: string;
   /** مسار كرت الشحن — حصري مع newProfileId */
   pinCardId?: string;
+  /** مسار صورة فاتورة الماستر بعد الرفع — مطلوب عند الدفع بماستر */
+  masterInvoiceImageUrl?: string;
 }
 
 export interface RenewalServiceFeeLineItem {

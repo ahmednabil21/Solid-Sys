@@ -326,6 +326,7 @@ export function buildCreateRenewalPayload(renewalData: RenewalData): Record<stri
     renewalDate: renewalData.renewalDate ? `${renewalData.renewalDate}T00:00:00` : null,
     newExpirationDate: renewalData.newExpirationDate ? `${renewalData.newExpirationDate}T00:00:00` : null,
     pinCardId: renewalData.pinCardId || null,
+    masterInvoiceImageUrl: renewalData.masterInvoiceImageUrl || null,
   };
 }
 
