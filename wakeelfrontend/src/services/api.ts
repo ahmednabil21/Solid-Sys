@@ -41,6 +41,7 @@ import {
   RenewalReceipt,
   RenewalHistory,
   RenewalData,
+  MasterTransferItem,
   PaymentStatus,
   ActivationPaymentMethod,
   RenewalActivationChannel,
@@ -2703,6 +2704,21 @@ class ApiService {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 120000,
     });
+    return response.data;
+  }
+
+  /** قائمة تحويلات الماستر — GET /renewals/master-transfers */
+  async getMasterTransfers(params?: {
+    page?: number;
+    pageSize?: number;
+    searchTerm?: string;
+    fromDate?: string;
+    toDate?: string;
+    resellerId?: string;
+    regionId?: string;
+    agentId?: string;
+  }): Promise<PaginatedResponse<MasterTransferItem>> {
+    const response = await this.api.get('/renewals/master-transfers', { params });
     return response.data;
   }
 

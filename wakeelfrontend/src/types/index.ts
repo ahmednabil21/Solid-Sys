@@ -2518,6 +2518,20 @@ export interface RenewalServiceFeeLineItem {
   serviceFeesAmountPaid: number;
 }
 
+/** سجل تحويل ماستر — صفحة تحويلات الماستر */
+export interface MasterTransferItem {
+  renewalId: string;
+  receiptNumber: string;
+  subscriberId: string;
+  subscriberName: string;
+  username?: string | null;
+  renewalDate: string;
+  newExpirationDate: string;
+  transferAmount: number;
+  masterInvoiceImageUrl?: string | null;
+  agentResellerName?: string | null;
+}
+
 export interface SubscriberRenewalInfo {
   subscriberId: string;
   subscriberName: string;

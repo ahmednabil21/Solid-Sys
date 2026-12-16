@@ -213,6 +213,12 @@ export const ADMIN_ROUTE_PERMISSIONS: AdminRoutePermissionRule[] = [
     legacyCheck: (u) => u.canAccessAccounts !== false,
   },
   {
+    pathPrefix: '/admin/master-transfers',
+    page: 'Accounts',
+    viewAction: 'view',
+    legacyCheck: (u) => u.canAccessAccounts !== false,
+  },
+  {
     pathPrefix: '/admin/customer-invoices',
     page: 'CustomerInvoices',
     anyAction: true,

@@ -61,6 +61,7 @@ const MainAgentSubAgentRenewalsPage = lazy(() => import('./pages/MainAgentSubAge
 const MainAgentSubAgentDebtsPage = lazy(() => import('./pages/MainAgentSubAgentDebtsPage'));
 const MainAgentSubAgentDailyAccountPage = lazy(() => import('./pages/MainAgentSubAgentDailyAccountPage'));
 const CustomerInvoicesPage = lazy(() => import('./pages/CustomerInvoicesPage'));
+const MasterTransfersPage = lazy(() => import('./pages/MasterTransfersPage'));
 const SubscriberMaintenanceRequestsPage = lazy(() => import('./pages/SubscriberMaintenanceRequestsPage'));
 const CallCenterPage = lazy(() => import('./pages/CallCenterPage'));
 const AppChatConversationsPage = lazy(() => import('./pages/AppChatConversationsPage'));
@@ -374,6 +375,13 @@ function App() {
                     <ProtectedRoute allowedRoles={[UserRole.Admin, UserRole.Agent, UserRole.SubAgent]}>
                       <EmployeePageGuard path="/admin/customer-invoices">
                         <CustomerInvoicesPage />
+                      </EmployeePageGuard>
+                    </ProtectedRoute>
+                  } />
+                  <Route path="master-transfers" element={
+                    <ProtectedRoute allowedRoles={[UserRole.Admin, UserRole.Agent, UserRole.SubAgent, UserRole.Employee]}>
+                      <EmployeePageGuard path="/admin/master-transfers">
+                        <MasterTransfersPage />
                       </EmployeePageGuard>
                     </ProtectedRoute>
                   } />
