@@ -3384,7 +3384,6 @@ const SubscribersPage: React.FC = () => {
       const data = await apiService.getSasLink(subscriberId, resellerId);
       const serviceType = data?.serviceType;
       const sasUrl = data?.url;
-      const activationUrl = (data as any)?.activationUrl;
 
       if (serviceType === ServiceType.Sas && sasUrl) {
         window.open(normalizeEarthlinkActivationUrl(sasUrl) || sasUrl, '_blank');
