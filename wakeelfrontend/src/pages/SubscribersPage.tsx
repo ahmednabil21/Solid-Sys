@@ -58,6 +58,7 @@ import {
 } from 'lucide-react';
 
 const SUBSCRIBERS_TABLE_COLUMNS: { id: string; label: string }[] = [
+  { id: 'activation', label: 'تفعيل' },
   { id: 'secruptionId', label: 'معرف الاشتراك' },
   { id: 'subscriber', label: 'المشترك (الاسم)' },
   { id: 'username', label: 'اسم المستخدم' },
@@ -4031,6 +4032,9 @@ const SubscribersPage: React.FC = () => {
                     )}
                   </button>
                 </th>
+                <th className={`px-2 sm:px-3 py-2 sm:py-3 text-center text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider ${col('activation')}`}>
+                  تفعيل
+                </th>
                 <th className={`px-2 sm:px-4 lg:px-6 py-2 sm:py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider ${col('secruptionId')}`}>
                   معرف الاشتراك
                 </th>
@@ -4101,39 +4105,41 @@ const SubscribersPage: React.FC = () => {
                       )}
                     </button>
                   </td>
+                  <td className={`px-2 sm:px-3 py-2 sm:py-4 whitespace-nowrap text-center ${col('activation')}`}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isSubscriberFtthReseller(subscriber)) {
+                          openRenewalModalForSubscriber(subscriber);
+                        } else if (subscriber.agentResellerId) {
+                          void openActivationLinkWithReseller(subscriber.id, subscriber.agentResellerId);
+                        } else if (myResellers.length === 1) {
+                          void openActivationLinkWithReseller(subscriber.id, myResellers[0].id);
+                        } else if (myResellers.length > 1) {
+                          setPendingActivateSubscriberId(subscriber.id);
+                          setShowResellerPickerModal(true);
+                        } else {
+                          openRenewalModalForSubscriber(subscriber);
+                        }
+                      }}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-primary-600 text-white shadow-sm hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1 dark:focus:ring-offset-gray-800 transition-colors"
+                      title="تفعيل المشترك"
+                      aria-label="تفعيل المشترك"
+                    >
+                      <Zap className="h-5 w-5" />
+                    </button>
+                  </td>
                   <td className={`px-2 sm:px-4 lg:px-6 py-2 sm:py-4 whitespace-nowrap ${col('secruptionId')}`}>
                     <div className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white">
                       {subscriber.secruptionId || '—'}
                     </div>
                   </td>
                   <td className={`px-2 sm:px-4 lg:px-6 py-2 sm:py-4 whitespace-nowrap ${col('subscriber')}`}>
-                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-gray-900 dark:text-white">
-                      <span className="truncate max-w-[10rem] sm:max-w-[14rem]">
+                    <div className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white">
+                      <span className="truncate max-w-[10rem] sm:max-w-[14rem] inline-block">
                         {subscriber.fullName || '—'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isSubscriberFtthReseller(subscriber)) {
-                            openRenewalModalForSubscriber(subscriber);
-                          } else if (subscriber.agentResellerId) {
-                            void openActivationLinkWithReseller(subscriber.id, subscriber.agentResellerId);
-                          } else if (myResellers.length === 1) {
-                            void openActivationLinkWithReseller(subscriber.id, myResellers[0].id);
-                          } else if (myResellers.length > 1) {
-                            setPendingActivateSubscriberId(subscriber.id);
-                            setShowResellerPickerModal(true);
-                          } else {
-                            openRenewalModalForSubscriber(subscriber);
-                          }
-                        }}
-                        className="inline-flex items-center justify-center p-1 rounded-md text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/30 dark:text-amber-400 transition-colors flex-shrink-0"
-                        title="تفعيل المشترك"
-                        aria-label="تفعيل المشترك"
-                      >
-                        <Zap className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      </button>
                     </div>
                   </td>
                   <td className={`px-2 sm:px-4 lg:px-6 py-2 sm:py-4 whitespace-nowrap text-xs sm:text-sm ${col('username')}`}>
