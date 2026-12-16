@@ -35,7 +35,7 @@ const MasterTransfersPage: React.FC = () => {
   const [appliedFromDate, setAppliedFromDate] = useState('');
   const [appliedToDate, setAppliedToDate] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(STANDARD_PAGE_SIZE_OPTIONS[0]);
+  const [pageSize, setPageSize] = useState<number>(STANDARD_PAGE_SIZE_OPTIONS[0]);
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewName, setPreviewName] = useState('');
