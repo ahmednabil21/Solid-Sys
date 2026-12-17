@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { CreditCard, Image as ImageIcon, X } from 'lucide-react';
-import { apiService } from '../services/api';
+import React, { useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CreditCard, Image as ImageIcon, Upload, X } from 'lucide-react';
+import { apiService, ApiService } from '../services/api';
 import { Agent, MasterTransferItem, UserRole } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useDigits } from '../contexts/DigitsContext';
+import { showError, showSuccess } from '../utils/notifications';
 import Pagination from '../components/Pagination';
 import PageSearchDateFilterBar from '../components/filters/PageSearchDateFilterBar';
 import { STANDARD_PAGE_SIZE_OPTIONS } from '../constants/pagination';
@@ -14,9 +15,19 @@ function resolveImageUrl(url?: string | null): string {
   const u = url.trim();
   if (!u) return '';
   if (/^https?:\/\//i.test(u)) return u;
-  if (u.startsWith('/wakeel/')) return u;
-  if (u.startsWith('/uploads/')) return `/wakeel${u}`;
-  return u.startsWith('/') ? `/wakeel${u}` : `/wakeel/uploads/${u}`;
+
+  const origin = apiService.getStaticFilesOrigin().replace(/\/+$/, '');
+  // المسارات المخزّنة: /wakeel/uploads/... أو /uploads/...
+  if (u.startsWith('/wakeel/')) {
+    // origin عادة https://host/wakeel — لا تكرر /wakeel
+    if (origin.endsWith('/wakeel')) return `${origin}${u.slice('/wakeel'.length)}`;
+    return `${origin}${u}`;
+  }
+  if (u.startsWith('/uploads/')) {
+    return origin.endsWith('/wakeel') ? `${origin}${u}` : `${origin}/wakeel${u}`;
+  }
+  const path = u.startsWith('/') ? u : `/uploads/${u}`;
+  return origin.endsWith('/wakeel') ? `${origin}${path}` : `${origin}/wakeel${path}`;
 }
 
 function isPdfUrl(url: string): boolean {
@@ -26,7 +37,9 @@ function isPdfUrl(url: string): boolean {
 const MasterTransfersPage: React.FC = () => {
   const { user } = useAuth();
   const { formatNumber, formatDate } = useDigits();
+  const queryClient = useQueryClient();
   const isAdmin = user?.role === UserRole.Admin;
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -39,6 +52,7 @@ const MasterTransfersPage: React.FC = () => {
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewName, setPreviewName] = useState('');
+  const [uploadTargetId, setUploadTargetId] = useState<string | null>(null);
 
   const { data: agentsResponse } = useQuery({
     queryKey: ['agents', 'master-transfers', 1, 200],
@@ -50,16 +64,18 @@ const MasterTransfersPage: React.FC = () => {
   const effectiveAgentId = isAdmin ? selectedAgentId : undefined;
   const canFetch = !isAdmin || !!effectiveAgentId;
 
+  const queryKey = [
+    'master-transfers',
+    effectiveAgentId ?? 'me',
+    page,
+    pageSize,
+    appliedSearch,
+    appliedFromDate,
+    appliedToDate,
+  ] as const;
+
   const { data, isLoading, error } = useQuery({
-    queryKey: [
-      'master-transfers',
-      effectiveAgentId ?? 'me',
-      page,
-      pageSize,
-      appliedSearch,
-      appliedFromDate,
-      appliedToDate,
-    ],
+    queryKey,
     queryFn: () =>
       apiService.getMasterTransfers({
         page,
@@ -70,6 +86,28 @@ const MasterTransfersPage: React.FC = () => {
         agentId: effectiveAgentId || undefined,
       }),
     enabled: canFetch,
+  });
+
+  const attachMutation = useMutation({
+    mutationFn: ({ renewalId, file }: { renewalId: string; file: File }) =>
+      apiService.attachMasterInvoiceToRenewal(renewalId, file, effectiveAgentId || undefined),
+    onSuccess: (row) => {
+      const extracted =
+        row.masterTransferAmount != null ||
+        row.masterTransferNumber ||
+        row.masterSenderName
+          ? ' مع استخراج بيانات التحويل.'
+          : '';
+      showSuccess('صورة الماستر', `تم رفع وربط صورة فاتورة الماستر بنجاح.${extracted}`);
+      queryClient.invalidateQueries({ queryKey: ['master-transfers'] });
+    },
+    onError: (err: unknown) => {
+      showError('رفع صورة الماستر', ApiService.showError(err));
+    },
+    onSettled: () => {
+      setUploadTargetId(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    },
   });
 
   const rows: MasterTransferItem[] = data?.data ?? [];
@@ -90,8 +128,32 @@ const MasterTransfersPage: React.FC = () => {
     setPreviewName(row.subscriberName || row.username || 'فاتورة الماستر');
   };
 
+  const startUpload = (renewalId: string) => {
+    setUploadTargetId(renewalId);
+    fileInputRef.current?.click();
+  };
+
+  const onFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const renewalId = uploadTargetId;
+    if (!file || !renewalId) {
+      setUploadTargetId(null);
+      e.target.value = '';
+      return;
+    }
+    attachMutation.mutate({ renewalId, file });
+  };
+
   return (
     <div className="space-y-6">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,application/pdf"
+        className="hidden"
+        onChange={onFileSelected}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
@@ -135,7 +197,7 @@ const MasterTransfersPage: React.FC = () => {
         onFromDateChange={setFromDate}
         onToDateChange={setToDate}
         onApply={applyFilters}
-        searchPlaceholder="بحث بالاسم أو المستخدم أو رقم الإيصال..."
+        searchPlaceholder="بحث بالاسم أو المستخدم أو رقم الإيصال أو رقم الحركة أو المحوّل..."
       />
 
       <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
@@ -167,13 +229,24 @@ const MasterTransfersPage: React.FC = () => {
                     صورة الماستر
                   </th>
                   <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                    مبلغ التحويل (الاشتراك)
+                    مبلغ الاشتراك
+                  </th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                    مبلغ التحويل
+                  </th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                    رقم الحركة
+                  </th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                    اسم المحوّل
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                 {rows.map((row) => {
                   const imgUrl = resolveImageUrl(row.masterInvoiceImageUrl);
+                  const uploadingThis =
+                    attachMutation.isPending && uploadTargetId === row.renewalId;
                   return (
                     <tr key={row.renewalId} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -211,11 +284,31 @@ const MasterTransfersPage: React.FC = () => {
                             )}
                           </button>
                         ) : (
-                          <span className="text-xs text-gray-400">لا توجد صورة</span>
+                          <button
+                            type="button"
+                            onClick={() => startUpload(row.renewalId)}
+                            disabled={attachMutation.isPending}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white disabled:opacity-50"
+                            title="رفع صورة فاتورة الماستر"
+                          >
+                            <Upload className="h-4 w-4" />
+                            {uploadingThis ? 'جاري الرفع...' : 'رفع صورة'}
+                          </button>
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold tabular-nums text-gray-900 dark:text-white">
                         {formatNumber(row.transferAmount ?? 0, { suffix: ' د.ع' })}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold tabular-nums text-gray-900 dark:text-white">
+                        {row.masterTransferAmount != null
+                          ? formatNumber(row.masterTransferAmount, { suffix: ' د.ع' })
+                          : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white max-w-[14rem] break-all">
+                        {row.masterTransferNumber || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-900 dark:text-white whitespace-nowrap">
+                        {row.masterSenderName || '—'}
                       </td>
                     </tr>
                   );

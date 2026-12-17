@@ -2510,6 +2510,10 @@ export interface RenewalData {
   pinCardId?: string;
   /** مسار صورة فاتورة الماستر بعد الرفع — مطلوب عند الدفع بماستر */
   masterInvoiceImageUrl?: string;
+  /** حقول مستخرجة من صورة وصل الماستر (OCR) */
+  masterTransferAmount?: number;
+  masterTransferNumber?: string;
+  masterSenderName?: string;
 }
 
 export interface RenewalServiceFeeLineItem {
@@ -2527,9 +2531,16 @@ export interface MasterTransferItem {
   username?: string | null;
   renewalDate: string;
   newExpirationDate: string;
+  /** مبلغ الاشتراك (سعر التفعيل) */
   transferAmount: number;
   masterInvoiceImageUrl?: string | null;
   agentResellerName?: string | null;
+  /** مبلغ التحويل من صورة الوصل */
+  masterTransferAmount?: number | null;
+  /** رقم الحركة من صورة الوصل */
+  masterTransferNumber?: string | null;
+  /** اسم المحوّل من صورة الوصل */
+  masterSenderName?: string | null;
 }
 
 export interface SubscriberRenewalInfo {

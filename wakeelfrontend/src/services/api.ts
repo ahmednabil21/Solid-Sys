@@ -2696,11 +2696,25 @@ class ApiService {
     return response.data;
   }
 
-  /** رفع صورة فاتورة الماستر قبل تأكيد التفعيل */
-  async uploadMasterInvoice(file: File): Promise<{ url: string; message?: string }> {
+  /** رفع صورة فاتورة الماستر قبل تأكيد التفعيل (+ OCR للمبلغ ورقم الحركة واسم المحوّل) */
+  async uploadMasterInvoice(file: File): Promise<{
+    url: string;
+    message?: string;
+    masterTransferAmount?: number | null;
+    masterTransferNumber?: string | null;
+    masterSenderName?: string | null;
+    ocrOk?: boolean;
+  }> {
     const formData = new FormData();
     formData.append('file', file);
-    const response = await this.api.post<{ url: string; message?: string }>('/renewals/master-invoice', formData, {
+    const response = await this.api.post<{
+      url: string;
+      message?: string;
+      masterTransferAmount?: number | null;
+      masterTransferNumber?: string | null;
+      masterSenderName?: string | null;
+      ocrOk?: boolean;
+    }>('/renewals/master-invoice', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 120000,
     });
@@ -2720,6 +2734,32 @@ class ApiService {
   }): Promise<PaginatedResponse<MasterTransferItem>> {
     const response = await this.api.get('/renewals/master-transfers', { params });
     return response.data;
+  }
+
+  /** رفع وربط صورة ماستر بتفعيل موجود — POST /renewals/{id}/master-invoice */
+  async attachMasterInvoiceToRenewal(
+    renewalId: string,
+    file: File,
+    agentId?: string,
+  ): Promise<MasterTransferItem> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await this.api.post<MasterTransferItem>(
+      `/renewals/${renewalId}/master-invoice`,
+      formData,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        params: agentId ? { agentId } : undefined,
+        timeout: 120000,
+      },
+    );
+    return response.data;
+  }
+
+  /** أصل استضافة الملفات الثابتة تحت /wakeel (بدون /api). */
+  getStaticFilesOrigin(): string {
+    const base = (this.api.defaults.baseURL || '').replace(/\/+$/, '');
+    return base.replace(/\/api$/i, '');
   }
 
   /** إحصائيات المشتركين للوحة التحكم + الوارد */

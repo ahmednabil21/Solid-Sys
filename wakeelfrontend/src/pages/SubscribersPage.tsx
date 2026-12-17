@@ -2592,7 +2592,13 @@ const SubscribersPage: React.FC = () => {
 
   const clearMasterInvoice = () => {
     setMasterInvoiceFileName('');
-    setRenewalData((prev) => ({ ...prev, masterInvoiceImageUrl: undefined }));
+    setRenewalData((prev) => ({
+      ...prev,
+      masterInvoiceImageUrl: undefined,
+      masterTransferAmount: undefined,
+      masterTransferNumber: undefined,
+      masterSenderName: undefined,
+    }));
   };
 
   const handleMasterInvoiceUpload = async (file: File | null) => {
@@ -2606,8 +2612,17 @@ const SubscribersPage: React.FC = () => {
       const url = (result?.url ?? '').trim();
       if (!url) throw new Error('لم يُرجع الخادم مسار الصورة.');
       setMasterInvoiceFileName(file.name);
-      setRenewalData((prev) => ({ ...prev, masterInvoiceImageUrl: url }));
-      showSuccess('فاتورة الماستر', 'تم رفع صورة الفاتورة بنجاح.');
+      setRenewalData((prev) => ({
+        ...prev,
+        masterInvoiceImageUrl: url,
+        masterTransferAmount: result.masterTransferAmount ?? undefined,
+        masterTransferNumber: result.masterTransferNumber ?? undefined,
+        masterSenderName: result.masterSenderName ?? undefined,
+      }));
+      const ocrHint = result.ocrOk
+        ? ' وتم استخراج بيانات التحويل.'
+        : '';
+      showSuccess('فاتورة الماستر', `تم رفع صورة الفاتورة بنجاح.${ocrHint}`);
     } catch (err: unknown) {
       clearMasterInvoice();
       showError('رفع فاتورة الماستر', ApiService.showError(err));
@@ -2675,6 +2690,18 @@ const SubscribersPage: React.FC = () => {
       masterInvoiceImageUrl:
         paymentMethod === ActivationPaymentMethod.Master
           ? renewalData.masterInvoiceImageUrl
+          : undefined,
+      masterTransferAmount:
+        paymentMethod === ActivationPaymentMethod.Master
+          ? renewalData.masterTransferAmount
+          : undefined,
+      masterTransferNumber:
+        paymentMethod === ActivationPaymentMethod.Master
+          ? renewalData.masterTransferNumber
+          : undefined,
+      masterSenderName:
+        paymentMethod === ActivationPaymentMethod.Master
+          ? renewalData.masterSenderName
           : undefined,
       renewalDate: ftthCompareSyncContext && ftthSyncPeriods.length === 1
         ? ftthSyncPeriods[0]?.renewalDate
