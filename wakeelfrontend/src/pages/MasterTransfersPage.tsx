@@ -52,7 +52,11 @@ const MasterTransfersPage: React.FC = () => {
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewName, setPreviewName] = useState('');
-  const [uploadTargetId, setUploadTargetId] = useState<string | null>(null);
+  const [uploadTargetKey, setUploadTargetKey] = useState<string | null>(null);
+  const [uploadTarget, setUploadTarget] = useState<{
+    kind: 'activation' | 'debtPayment';
+    id: string;
+  } | null>(null);
 
   const { data: agentsResponse } = useQuery({
     queryKey: ['agents', 'master-transfers', 1, 200],
@@ -88,16 +92,57 @@ const MasterTransfersPage: React.FC = () => {
     enabled: canFetch,
   });
 
+  const isDebtRow = (row: MasterTransferItem) =>
+    row.transferSource === 'debtPayment' || !!row.debtPaymentId;
+
+  const rowKey = (row: MasterTransferItem) =>
+    isDebtRow(row) && row.debtPaymentId
+      ? `debt:${row.debtPaymentId}`
+      : `act:${row.renewalId}`;
+
   const attachMutation = useMutation({
-    mutationFn: ({ renewalId, file }: { renewalId: string; file: File }) =>
-      apiService.attachMasterInvoiceToRenewal(renewalId, file, effectiveAgentId || undefined),
-    onSuccess: (row) => {
+    mutationFn: ({
+      kind,
+      id,
+      file,
+    }: {
+      kind: 'activation' | 'debtPayment';
+      id: string;
+      file: File;
+    }) =>
+      kind === 'debtPayment'
+        ? apiService.attachMasterInvoiceToDebtPayment(id, file, effectiveAgentId || undefined)
+        : apiService.attachMasterInvoiceToRenewal(id, file, effectiveAgentId || undefined),
+    onSuccess: async (row) => {
+      let finalRow = row;
+      const missingOcr =
+        finalRow.masterTransferAmount == null &&
+        !finalRow.masterTransferNumber &&
+        !finalRow.masterSenderName &&
+        !!finalRow.masterInvoiceImageUrl;
+      if (missingOcr) {
+        try {
+          if (finalRow.debtPaymentId) {
+            finalRow = await apiService.extractDebtPaymentMasterInvoiceOcr(
+              finalRow.debtPaymentId,
+              effectiveAgentId || undefined
+            );
+          } else if (finalRow.renewalId) {
+            finalRow = await apiService.extractMasterInvoiceOcr(
+              finalRow.renewalId,
+              effectiveAgentId || undefined
+            );
+          }
+        } catch {
+          // يبقى الرفع ناجحاً حتى لو فشل الاستخراج
+        }
+      }
       const extracted =
-        row.masterTransferAmount != null ||
-        row.masterTransferNumber ||
-        row.masterSenderName
+        finalRow.masterTransferAmount != null ||
+        finalRow.masterTransferNumber ||
+        finalRow.masterSenderName
           ? ' مع استخراج بيانات التحويل.'
-          : '';
+          : ' (تعذر استخراج الحقول تلقائياً — تحقق من خدمة OCR على السيرفر).';
       showSuccess('صورة الماستر', `تم رفع وربط صورة فاتورة الماستر بنجاح.${extracted}`);
       queryClient.invalidateQueries({ queryKey: ['master-transfers'] });
     },
@@ -105,22 +150,23 @@ const MasterTransfersPage: React.FC = () => {
       showError('رفع صورة الماستر', ApiService.showError(err));
     },
     onSettled: () => {
-      setUploadTargetId(null);
+      setUploadTargetKey(null);
+      setUploadTarget(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     },
   });
 
-  const rows: MasterTransferItem[] = data?.data ?? [];
+  const rows = useMemo<MasterTransferItem[]>(() => data?.data ?? [], [data?.data]);
   const totalItems = data?.totalItems ?? 0;
   const totalPages = data?.totalPages ?? 0;
+  const masterActivationsCount = data?.masterActivationsCount ?? 0;
+  const masterDebtPaymentsCount = data?.masterDebtPaymentsCount ?? 0;
 
-  // للصور القديمة بدون OCR: استخراج تلقائي مرة واحدة لكل سجل تفعيل
+  // للصور الموجودة بدون OCR: استخراج تلقائي (تفعيل أو تسديد دين)
   useEffect(() => {
     if (!canFetch || !rows.length) return;
     const missing = rows.filter(
       (r) =>
-        r.transferSource !== 'debtPayment' &&
-        !!r.renewalId &&
         !!r.masterInvoiceImageUrl &&
         r.masterTransferAmount == null &&
         !r.masterTransferNumber &&
@@ -134,7 +180,16 @@ const MasterTransfersPage: React.FC = () => {
       for (const row of missing.slice(0, 5)) {
         if (cancelled) break;
         try {
-          await apiService.extractMasterInvoiceOcr(row.renewalId, effectiveAgentId || undefined);
+          if (isDebtRow(row) && row.debtPaymentId) {
+            await apiService.extractDebtPaymentMasterInvoiceOcr(
+              row.debtPaymentId,
+              effectiveAgentId || undefined
+            );
+          } else if (row.renewalId) {
+            await apiService.extractMasterInvoiceOcr(row.renewalId, effectiveAgentId || undefined);
+          } else {
+            continue;
+          }
           updated = true;
         } catch {
           // تجاهل فشل استخراج فردي
@@ -164,20 +219,36 @@ const MasterTransfersPage: React.FC = () => {
     setPreviewName(row.subscriberName || row.username || 'فاتورة الماستر');
   };
 
-  const startUpload = (renewalId: string) => {
-    setUploadTargetId(renewalId);
+  const startUpload = (row: MasterTransferItem) => {
+    // زر موحّد: تسديد دين أو تفعيل — يختار المسار المناسب تلقائياً
+    if (isDebtRow(row)) {
+      if (!row.debtPaymentId) {
+        showError('رفع صورة الماستر', 'معرف تسديد الدين غير متوفر.');
+        return;
+      }
+      setUploadTargetKey(rowKey(row));
+      setUploadTarget({ kind: 'debtPayment', id: row.debtPaymentId });
+    } else {
+      if (!row.renewalId || row.renewalId === '00000000-0000-0000-0000-000000000000') {
+        showError('رفع صورة الماستر', 'معرف التفعيل غير متوفر.');
+        return;
+      }
+      setUploadTargetKey(rowKey(row));
+      setUploadTarget({ kind: 'activation', id: row.renewalId });
+    }
     fileInputRef.current?.click();
   };
 
   const onFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    const renewalId = uploadTargetId;
-    if (!file || !renewalId) {
-      setUploadTargetId(null);
+    const target = uploadTarget;
+    if (!file || !target) {
+      setUploadTargetKey(null);
+      setUploadTarget(null);
       e.target.value = '';
       return;
     }
-    attachMutation.mutate({ renewalId, file });
+    attachMutation.mutate({ kind: target.kind, id: target.id, file });
   };
 
   return (
@@ -197,10 +268,33 @@ const MasterTransfersPage: React.FC = () => {
             تحويلات الماستر
           </h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            تفعيلات طريقة الدفع ماستر مع صورة فاتورة التحويل
+            تفعيلات وتسديدات طريقة الدفع ماستر — زر الرفع يربط صورة الوصل بأي سجل بلا صورة
           </p>
         </div>
       </div>
+
+      {canFetch && !isLoading && !error && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
+            <p className="text-xs text-gray-500 dark:text-gray-400">المفعّلون ماستر</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
+              {formatNumber(masterActivationsCount)}
+            </p>
+          </div>
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
+            <p className="text-xs text-gray-500 dark:text-gray-400">المسدّدون ماستر</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
+              {formatNumber(masterDebtPaymentsCount)}
+            </p>
+          </div>
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
+            <p className="text-xs text-gray-500 dark:text-gray-400">الإجمالي</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
+              {formatNumber(totalItems)}
+            </p>
+          </div>
+        </div>
+      )}
 
       {isAdmin && (
         <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
@@ -281,10 +375,11 @@ const MasterTransfersPage: React.FC = () => {
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                 {rows.map((row) => {
                   const imgUrl = resolveImageUrl(row.masterInvoiceImageUrl);
+                  const key = rowKey(row);
                   const uploadingThis =
-                    attachMutation.isPending && uploadTargetId === row.renewalId;
+                    attachMutation.isPending && uploadTargetKey === key;
                   return (
-                    <tr key={row.renewalId} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                    <tr key={key} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900 dark:text-white">
                           {row.subscriberName || '—'}
@@ -292,8 +387,10 @@ const MasterTransfersPage: React.FC = () => {
                         {row.username && (
                           <div className="text-xs text-gray-500 dark:text-gray-400">{row.username}</div>
                         )}
-                        {row.transferSource === 'debtPayment' && (
+                        {isDebtRow(row) ? (
                           <div className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">تسديد دين</div>
+                        ) : (
+                          <div className="text-xs text-primary-600 dark:text-primary-400 mt-0.5">تفعيل</div>
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
@@ -325,7 +422,7 @@ const MasterTransfersPage: React.FC = () => {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => startUpload(row.renewalId)}
+                            onClick={() => startUpload(row)}
                             disabled={attachMutation.isPending}
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white disabled:opacity-50"
                             title="رفع صورة فاتورة الماستر"

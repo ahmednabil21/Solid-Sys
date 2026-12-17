@@ -2195,6 +2195,10 @@ export interface PaginatedResponse<T> {
   hasPreviousPage: boolean;
   /** مجموع قيمة مبلغ الصرف لكل السجلات المطابقة (كل الصفحات) */
   totalAmount?: number;
+  /** تحويلات الماستر: عدد التفعيلات بماستر */
+  masterActivationsCount?: number;
+  /** تحويلات الماستر: عدد تسديدات الديون بماستر */
+  masterDebtPaymentsCount?: number;
 }
 
 /** استجابة GET /api/Debts أو /api/Debts/overdue-unpaid — تحتوي إجمالي الديون المطابقة للاستعلام (كل الصفحات) */
@@ -2550,6 +2554,9 @@ export interface MasterTransferItem {
   /** اسم المحوّل من صورة الوصل */
   masterSenderName?: string | null;
 }
+
+/** استجابة GET /renewals/master-transfers */
+export type MasterTransfersListResponse = PaginatedResponse<MasterTransferItem>;
 
 export interface SubscriberRenewalInfo {
   subscriberId: string;

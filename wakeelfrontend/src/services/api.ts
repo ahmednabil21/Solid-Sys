@@ -2731,7 +2731,10 @@ class ApiService {
     resellerId?: string;
     regionId?: string;
     agentId?: string;
-  }): Promise<PaginatedResponse<MasterTransferItem>> {
+  }): Promise<PaginatedResponse<MasterTransferItem> & {
+    masterActivationsCount?: number;
+    masterDebtPaymentsCount?: number;
+  }> {
     const response = await this.api.get('/renewals/master-transfers', { params });
     return response.data;
   }
@@ -2756,6 +2759,26 @@ class ApiService {
     return response.data;
   }
 
+  /** رفع وربط صورة ماستر بسجل تسديد دين — POST /renewals/debt-payments/{paymentId}/master-invoice */
+  async attachMasterInvoiceToDebtPayment(
+    debtPaymentId: string,
+    file: File,
+    agentId?: string,
+  ): Promise<MasterTransferItem> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await this.api.post<MasterTransferItem>(
+      `/renewals/debt-payments/${debtPaymentId}/master-invoice`,
+      formData,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        params: agentId ? { agentId } : undefined,
+        timeout: 120000,
+      },
+    );
+    return response.data;
+  }
+
   /** إعادة استخراج حقول التحويل من صورة ماستر موجودة */
   async extractMasterInvoiceOcr(
     renewalId: string,
@@ -2763,6 +2786,22 @@ class ApiService {
   ): Promise<MasterTransferItem> {
     const response = await this.api.post<MasterTransferItem>(
       `/renewals/${renewalId}/master-invoice/extract-ocr`,
+      null,
+      {
+        params: agentId ? { agentId } : undefined,
+        timeout: 120000,
+      },
+    );
+    return response.data;
+  }
+
+  /** إعادة استخراج حقول التحويل من صورة ماستر لتسديد دين */
+  async extractDebtPaymentMasterInvoiceOcr(
+    debtPaymentId: string,
+    agentId?: string,
+  ): Promise<MasterTransferItem> {
+    const response = await this.api.post<MasterTransferItem>(
+      `/renewals/debt-payments/${debtPaymentId}/master-invoice/extract-ocr`,
       null,
       {
         params: agentId ? { agentId } : undefined,
