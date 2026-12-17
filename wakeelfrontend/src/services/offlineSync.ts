@@ -333,13 +333,25 @@ export function buildCreateRenewalPayload(renewalData: RenewalData): Record<stri
 /** بناء payload عملية PayDebt لمطابقة الباكند */
 export function buildPayDebtPayload(
   debtId: string,
-  paymentData: { paymentAmount: number; paymentMethod: number; notes?: string }
+  paymentData: {
+    paymentAmount: number;
+    paymentMethod: number;
+    notes?: string;
+    masterInvoiceImageUrl?: string;
+    masterTransferAmount?: number;
+    masterTransferNumber?: string;
+    masterSenderName?: string;
+  }
 ): Record<string, unknown> {
   return {
     debtId,
     paymentAmount: paymentData.paymentAmount,
     paymentMethod: paymentData.paymentMethod,
     notes: paymentData.notes ?? '',
+    masterInvoiceImageUrl: paymentData.masterInvoiceImageUrl,
+    masterTransferAmount: paymentData.masterTransferAmount,
+    masterTransferNumber: paymentData.masterTransferNumber,
+    masterSenderName: paymentData.masterSenderName,
   };
 }
 

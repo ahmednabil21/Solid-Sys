@@ -67,5 +67,9 @@ export function defaultDebtPaymentData(totalAmount = 0): DebtPaymentRequest {
     paymentAmount: totalAmount,
     notes: '',
     paymentMethod: ActivationPaymentMethod.Cash,
+    masterInvoiceImageUrl: undefined,
+    masterTransferAmount: undefined,
+    masterTransferNumber: undefined,
+    masterSenderName: undefined,
   };
 }

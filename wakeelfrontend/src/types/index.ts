@@ -2460,6 +2460,11 @@ export interface DebtPaymentRequest {
   /** نوع الدفع: 1 كاش، 2 ماستر */
   paymentMethod: ActivationPaymentMethod | number;
   notes?: string;
+  /** مطلوب عند الدفع بماستر */
+  masterInvoiceImageUrl?: string;
+  masterTransferAmount?: number;
+  masterTransferNumber?: string;
+  masterSenderName?: string;
 }
 
 // GET /Debts/subscriber/{subscriberId}/total يرجّع رقم فقط
@@ -2524,14 +2529,17 @@ export interface RenewalServiceFeeLineItem {
 
 /** سجل تحويل ماستر — صفحة تحويلات الماستر */
 export interface MasterTransferItem {
+  /** activation | debtPayment */
+  transferSource?: string | null;
   renewalId: string;
+  debtPaymentId?: string | null;
   receiptNumber: string;
   subscriberId: string;
   subscriberName: string;
   username?: string | null;
   renewalDate: string;
   newExpirationDate: string;
-  /** مبلغ الاشتراك (سعر التفعيل) */
+  /** مبلغ الاشتراك (سعر التفعيل) أو مبلغ تسديد الدين */
   transferAmount: number;
   masterInvoiceImageUrl?: string | null;
   agentResellerName?: string | null;

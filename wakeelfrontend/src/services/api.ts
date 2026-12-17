@@ -2756,6 +2756,22 @@ class ApiService {
     return response.data;
   }
 
+  /** إعادة استخراج حقول التحويل من صورة ماستر موجودة */
+  async extractMasterInvoiceOcr(
+    renewalId: string,
+    agentId?: string,
+  ): Promise<MasterTransferItem> {
+    const response = await this.api.post<MasterTransferItem>(
+      `/renewals/${renewalId}/master-invoice/extract-ocr`,
+      null,
+      {
+        params: agentId ? { agentId } : undefined,
+        timeout: 120000,
+      },
+    );
+    return response.data;
+  }
+
   /** أصل استضافة الملفات الثابتة تحت /wakeel (بدون /api). */
   getStaticFilesOrigin(): string {
     const base = (this.api.defaults.baseURL || '').replace(/\/+$/, '');

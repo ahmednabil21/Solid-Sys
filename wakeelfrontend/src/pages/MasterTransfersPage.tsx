@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CreditCard, Image as ImageIcon, Upload, X } from 'lucide-react';
 import { apiService, ApiService } from '../services/api';
@@ -113,6 +113,42 @@ const MasterTransfersPage: React.FC = () => {
   const rows: MasterTransferItem[] = data?.data ?? [];
   const totalItems = data?.totalItems ?? 0;
   const totalPages = data?.totalPages ?? 0;
+
+  // للصور القديمة بدون OCR: استخراج تلقائي مرة واحدة لكل سجل تفعيل
+  useEffect(() => {
+    if (!canFetch || !rows.length) return;
+    const missing = rows.filter(
+      (r) =>
+        r.transferSource !== 'debtPayment' &&
+        !!r.renewalId &&
+        !!r.masterInvoiceImageUrl &&
+        r.masterTransferAmount == null &&
+        !r.masterTransferNumber &&
+        !r.masterSenderName
+    );
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      let updated = false;
+      for (const row of missing.slice(0, 5)) {
+        if (cancelled) break;
+        try {
+          await apiService.extractMasterInvoiceOcr(row.renewalId, effectiveAgentId || undefined);
+          updated = true;
+        } catch {
+          // تجاهل فشل استخراج فردي
+        }
+      }
+      if (!cancelled && updated) {
+        queryClient.invalidateQueries({ queryKey: ['master-transfers'] });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canFetch, rows, effectiveAgentId, queryClient]);
 
   const applyFilters = () => {
     setAppliedSearch(searchTerm.trim());
@@ -255,6 +291,9 @@ const MasterTransfersPage: React.FC = () => {
                         </div>
                         {row.username && (
                           <div className="text-xs text-gray-500 dark:text-gray-400">{row.username}</div>
+                        )}
+                        {row.transferSource === 'debtPayment' && (
+                          <div className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">تسديد دين</div>
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
