@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreditCard, Image as ImageIcon, Upload, X } from 'lucide-react';
+import { CreditCard, HandCoins, Image as ImageIcon, Upload, Wallet, X } from 'lucide-react';
 import { apiService, ApiService } from '../services/api';
 import { Agent, MasterTransferItem, UserRole } from '../types';
 import { useAuth } from '../contexts/AuthContext';
@@ -34,10 +35,21 @@ function isPdfUrl(url: string): boolean {
   return /\.pdf($|\?)/i.test(url);
 }
 
+const MASTER_TRANSFERS_AGENT_KEY = 'wakeel_master_transfers_agentId';
+
+function todayDateInput(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 const MasterTransfersPage: React.FC = () => {
   const { user } = useAuth();
   const { formatNumber, formatDate } = useDigits();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const isAdmin = user?.role === UserRole.Admin;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -49,7 +61,15 @@ const MasterTransfersPage: React.FC = () => {
   const [appliedToDate, setAppliedToDate] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(STANDARD_PAGE_SIZE_OPTIONS[0]);
-  const [selectedAgentId, setSelectedAgentId] = useState('');
+  const [selectedAgentId, setSelectedAgentId] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return sessionStorage.getItem(MASTER_TRANSFERS_AGENT_KEY) || '';
+  });
+  const [showDisburseModal, setShowDisburseModal] = useState(false);
+  const [disburseAmount, setDisburseAmount] = useState('');
+  const [disburseRecipient, setDisburseRecipient] = useState('');
+  const [disburseReason, setDisburseReason] = useState('');
+  const [disburseDate, setDisburseDate] = useState(todayDateInput);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewName, setPreviewName] = useState('');
   const [uploadTargetKey, setUploadTargetKey] = useState<string | null>(null);
@@ -96,8 +116,10 @@ const MasterTransfersPage: React.FC = () => {
     row.transferSource === 'debtPayment' || !!row.debtPaymentId;
 
   const rowKey = (row: MasterTransferItem) =>
-    isDebtRow(row) && row.debtPaymentId
-      ? `debt:${row.debtPaymentId}`
+    isDebtRow(row)
+      ? row.renewalId && row.renewalId !== '00000000-0000-0000-0000-000000000000'
+        ? `debt-group:${row.renewalId}`
+        : `debt:${row.debtPaymentId || ''}`
       : `act:${row.renewalId}`;
 
   const attachMutation = useMutation({
@@ -161,6 +183,72 @@ const MasterTransfersPage: React.FC = () => {
   const totalPages = data?.totalPages ?? 0;
   const masterActivationsCount = data?.masterActivationsCount ?? 0;
   const masterDebtPaymentsCount = data?.masterDebtPaymentsCount ?? 0;
+  const totalMasterTransferAmount = data?.totalMasterTransferAmount ?? 0;
+  const grossMasterTransferAmount = data?.grossMasterTransferAmount ?? totalMasterTransferAmount;
+  const totalMasterDisbursementAmount = data?.totalMasterDisbursementAmount ?? 0;
+
+  const disbursementsPath = `/admin/master-transfers/disbursements${
+    isAdmin && selectedAgentId ? `?agentId=${encodeURIComponent(selectedAgentId)}` : ''
+  }`;
+
+  const openDisbursementsPage = () => {
+    if (isAdmin && !selectedAgentId) {
+      showError('سجل المصروفات', 'يرجى اختيار الوكيل أولاً.');
+      return;
+    }
+    navigate(disbursementsPath);
+  };
+
+  const disburseMutation = useMutation({
+    mutationFn: () =>
+      apiService.createMasterTransferDisbursement(
+        {
+          amount: Number(disburseAmount),
+          recipientName: disburseRecipient.trim(),
+          reason: disburseReason.trim(),
+          disbursementDate: disburseDate,
+        },
+        effectiveAgentId || undefined
+      ),
+    onSuccess: () => {
+      showSuccess('تسجيل صرف', 'تم تسجيل الصرف وطرحه من إجمالي التحويلات.');
+      setShowDisburseModal(false);
+      setDisburseAmount('');
+      setDisburseRecipient('');
+      setDisburseReason('');
+      setDisburseDate(todayDateInput());
+      queryClient.invalidateQueries({ queryKey: ['master-transfers'] });
+      queryClient.invalidateQueries({ queryKey: ['master-transfer-disbursements'] });
+    },
+    onError: (err: unknown) => {
+      showError('تسجيل صرف', ApiService.showError(err));
+    },
+  });
+
+  const submitDisbursement = () => {
+    if (!canFetch) {
+      showError('تسجيل صرف', 'يرجى اختيار الوكيل أولاً.');
+      return;
+    }
+    const amount = Number(disburseAmount);
+    if (!amount || amount <= 0) {
+      showError('تسجيل صرف', 'مبلغ الصرف يجب أن يكون أكبر من صفر.');
+      return;
+    }
+    if (!disburseRecipient.trim()) {
+      showError('تسجيل صرف', 'اسم المستلم مطلوب.');
+      return;
+    }
+    if (!disburseReason.trim()) {
+      showError('تسجيل صرف', 'السبب مطلوب.');
+      return;
+    }
+    if (!disburseDate) {
+      showError('تسجيل صرف', 'التاريخ مطلوب.');
+      return;
+    }
+    disburseMutation.mutate();
+  };
 
   // للصور الموجودة بدون OCR: استخراج تلقائي (تفعيل أو تسديد دين)
   useEffect(() => {
@@ -271,10 +359,41 @@ const MasterTransfersPage: React.FC = () => {
             تفعيلات وتسديدات طريقة الدفع ماستر — زر الرفع يربط صورة الوصل بأي سجل بلا صورة
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (!canFetch) {
+              showError('تسجيل صرف', 'يرجى اختيار الوكيل أولاً.');
+              return;
+            }
+            setShowDisburseModal(true);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium"
+        >
+          <Wallet className="h-4 w-4" />
+          تسجيل صرف
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="px-4 py-2 rounded-md text-sm font-medium bg-primary-600 text-white"
+        >
+          التحويلات
+        </button>
+        <button
+          type="button"
+          onClick={openDisbursementsPage}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700"
+        >
+          <HandCoins className="h-4 w-4" />
+          سجل المصروفات
+        </button>
       </div>
 
       {canFetch && !isLoading && !error && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
             <p className="text-xs text-gray-500 dark:text-gray-400">المفعّلون ماستر</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
@@ -293,7 +412,33 @@ const MasterTransfersPage: React.FC = () => {
               {formatNumber(totalItems)}
             </p>
           </div>
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
+            <p className="text-xs text-gray-500 dark:text-gray-400">إجمالي مبالغ التحويل</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
+              {formatNumber(totalMasterTransferAmount, { suffix: ' د.ع' })}
+            </p>
+            {totalMasterDisbursementAmount > 0 && (
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                بعد طرح المصروفات {formatNumber(totalMasterDisbursementAmount, { suffix: ' د.ع' })}
+                {' '}من {formatNumber(grossMasterTransferAmount, { suffix: ' د.ع' })}
+              </p>
+            )}
+          </div>
         </div>
+      )}
+
+      {canFetch && !isLoading && !error && (
+        <button
+          type="button"
+          onClick={openDisbursementsPage}
+          className="w-full text-right rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4 hover:ring-2 hover:ring-amber-400 transition"
+        >
+          <p className="text-xs text-amber-700 dark:text-amber-300">سجل المصروفات</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
+            {formatNumber(totalMasterDisbursementAmount, { suffix: ' د.ع' })}
+          </p>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">اضغط لعرض سجلات الصرف والإحصائيات</p>
+        </button>
       )}
 
       {isAdmin && (
@@ -304,7 +449,10 @@ const MasterTransfersPage: React.FC = () => {
           <select
             value={selectedAgentId}
             onChange={(e) => {
-              setSelectedAgentId(e.target.value);
+              const value = e.target.value;
+              setSelectedAgentId(value);
+              if (value) sessionStorage.setItem(MASTER_TRANSFERS_AGENT_KEY, value);
+              else sessionStorage.removeItem(MASTER_TRANSFERS_AGENT_KEY);
               setPage(1);
             }}
             className="w-full max-w-md px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
@@ -326,6 +474,8 @@ const MasterTransfersPage: React.FC = () => {
         toDate={toDate}
         onFromDateChange={setFromDate}
         onToDateChange={setToDate}
+        fromLabel="تاريخ التحويل من"
+        toLabel="تاريخ التحويل إلى"
         onApply={applyFilters}
         searchPlaceholder="بحث بالاسم أو المستخدم أو رقم الإيصال أو رقم الحركة أو المحوّل..."
       />
@@ -348,6 +498,9 @@ const MasterTransfersPage: React.FC = () => {
                 <tr>
                   <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
                     المشترك
+                  </th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                    تاريخ التحويل
                   </th>
                   <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
                     تاريخ التفعيل
@@ -392,6 +545,9 @@ const MasterTransfersPage: React.FC = () => {
                         ) : (
                           <div className="text-xs text-primary-600 dark:text-primary-400 mt-0.5">تفعيل</div>
                         )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                        {formatDate(row.transferDate || row.renewalDate)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                         {formatDate(row.renewalDate)}
@@ -473,6 +629,94 @@ const MasterTransfersPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {showDisburseModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setShowDisburseModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+              <h2 className="text-base font-semibold text-gray-900 dark:text-white">تسجيل صرف</h2>
+              <button
+                type="button"
+                onClick={() => setShowDisburseModal(false)}
+                className="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800"
+              >
+                <X className="h-5 w-5 text-gray-500" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  مبلغ الصرف
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={disburseAmount}
+                  onChange={(e) => setDisburseAmount(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  اسم المستلم
+                </label>
+                <input
+                  type="text"
+                  value={disburseRecipient}
+                  onChange={(e) => setDisburseRecipient(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  السبب
+                </label>
+                <textarea
+                  value={disburseReason}
+                  onChange={(e) => setDisburseReason(e.target.value)}
+                  rows={3}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  التاريخ
+                </label>
+                <input
+                  type="date"
+                  value={disburseDate}
+                  onChange={(e) => setDisburseDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 px-4 py-3 border-t border-gray-200 dark:border-gray-700">
+              <button
+                type="button"
+                onClick={() => setShowDisburseModal(false)}
+                className="px-4 py-2 rounded-md text-sm bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={submitDisbursement}
+                disabled={disburseMutation.isPending}
+                className="px-4 py-2 rounded-md text-sm bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50"
+              >
+                {disburseMutation.isPending ? 'جاري الحفظ...' : 'حفظ الصرف'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {previewUrl && (
         <div

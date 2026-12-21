@@ -2199,6 +2199,12 @@ export interface PaginatedResponse<T> {
   masterActivationsCount?: number;
   /** تحويلات الماستر: عدد تسديدات الديون بماستر */
   masterDebtPaymentsCount?: number;
+  /** تحويلات الماستر: إجمالي مبالغ التحويل بعد طرح المصروفات */
+  totalMasterTransferAmount?: number;
+  /** تحويلات الماستر: إجمالي التحويلات قبل طرح المصروفات */
+  grossMasterTransferAmount?: number;
+  /** تحويلات الماستر: إجمالي مبالغ الصرف */
+  totalMasterDisbursementAmount?: number;
 }
 
 /** استجابة GET /api/Debts أو /api/Debts/overdue-unpaid — تحتوي إجمالي الديون المطابقة للاستعلام (كل الصفحات) */
@@ -2537,12 +2543,16 @@ export interface MasterTransferItem {
   transferSource?: string | null;
   renewalId: string;
   debtPaymentId?: string | null;
+  /** سجلات التسديد المدموجة لنفس الفاتورة */
+  debtPaymentIds?: string[] | null;
   receiptNumber: string;
   subscriberId: string;
   subscriberName: string;
   username?: string | null;
   renewalDate: string;
   newExpirationDate: string;
+  /** تاريخ التحويل: رفع الصورة أو تاريخ التفعيل/التسديد */
+  transferDate?: string | null;
   /** مبلغ الاشتراك (سعر التفعيل) أو مبلغ تسديد الدين */
   transferAmount: number;
   masterInvoiceImageUrl?: string | null;
@@ -2557,6 +2567,24 @@ export interface MasterTransferItem {
 
 /** استجابة GET /renewals/master-transfers */
 export type MasterTransfersListResponse = PaginatedResponse<MasterTransferItem>;
+
+export interface MasterTransferDisbursement {
+  id: string;
+  amount: number;
+  recipientName: string;
+  reason: string;
+  disbursementDate: string;
+  createdAt: string;
+}
+
+export interface MasterTransferDisbursementCreateRequest {
+  amount: number;
+  recipientName: string;
+  reason: string;
+  disbursementDate: string;
+}
+
+export type MasterTransferDisbursementsListResponse = PaginatedResponse<MasterTransferDisbursement>;
 
 export interface SubscriberRenewalInfo {
   subscriberId: string;

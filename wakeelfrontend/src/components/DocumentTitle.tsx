@@ -39,6 +39,7 @@ const PAGE_TITLES: Array<{ match: string | RegExp; title: string }> = [
   { match: '/admin/activity-log', title: 'سجل الحركات' },
   { match: '/admin/receipt-handover', title: 'الاستلام والتسليم' },
   { match: '/admin/customer-invoices', title: 'فواتير العملاء' },
+  { match: '/admin/master-transfers/disbursements', title: 'سجل مصروفات الماستر' },
   { match: '/admin/master-transfers', title: 'تحويلات الماستر' },
 
   { match: '/admin/employees/tasks', title: 'مهام الموظفين' },

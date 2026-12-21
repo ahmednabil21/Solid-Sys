@@ -42,6 +42,7 @@ import {
   RenewalHistory,
   RenewalData,
   MasterTransferItem,
+  MasterTransferDisbursement,
   PaymentStatus,
   ActivationPaymentMethod,
   RenewalActivationChannel,
@@ -2734,8 +2735,52 @@ class ApiService {
   }): Promise<PaginatedResponse<MasterTransferItem> & {
     masterActivationsCount?: number;
     masterDebtPaymentsCount?: number;
+    totalMasterTransferAmount?: number;
+    grossMasterTransferAmount?: number;
+    totalMasterDisbursementAmount?: number;
   }> {
     const response = await this.api.get('/renewals/master-transfers', { params });
+    return response.data;
+  }
+
+  /** تسجيل صرف من تحويلات الماستر — POST /renewals/master-transfer-disbursements */
+  async createMasterTransferDisbursement(
+    payload: {
+      amount: number;
+      recipientName: string;
+      reason: string;
+      disbursementDate: string;
+    },
+    agentId?: string,
+  ): Promise<{
+    id: string;
+    amount: number;
+    recipientName: string;
+    reason: string;
+    disbursementDate: string;
+    createdAt: string;
+  }> {
+    const response = await this.api.post('/renewals/master-transfer-disbursements', payload, {
+      params: agentId ? { agentId } : undefined,
+    });
+    return response.data;
+  }
+
+  /** سجل صرف تحويلات الماستر — GET /renewals/master-transfer-disbursements */
+  async getMasterTransferDisbursements(params?: {
+    page?: number;
+    pageSize?: number;
+    searchTerm?: string;
+    fromDate?: string;
+    toDate?: string;
+    agentId?: string;
+  }): Promise<PaginatedResponse<MasterTransferDisbursement> & {
+    totalAmount?: number;
+    totalMasterTransferAmount?: number;
+    grossMasterTransferAmount?: number;
+    totalMasterDisbursementAmount?: number;
+  }> {
+    const response = await this.api.get('/renewals/master-transfer-disbursements', { params });
     return response.data;
   }
 
