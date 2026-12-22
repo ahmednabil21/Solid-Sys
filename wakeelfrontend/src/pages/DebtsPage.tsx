@@ -2429,6 +2429,8 @@ const DebtsPage: React.FC = () => {
         appliedFilters={appliedFilters}
         appliedPaymentReceivedFrom={appliedPaymentReceivedFrom}
         appliedPaymentReceivedTo={appliedPaymentReceivedTo}
+        appliedDebtDateFrom={appliedDebtDateFrom}
+        appliedDebtDateTo={appliedDebtDateTo}
         myResellers={myResellers}
         formatDate={formatDate}
         formatNumber={formatNumber}

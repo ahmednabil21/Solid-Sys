@@ -33,6 +33,8 @@ type Props = {
   };
   appliedPaymentReceivedFrom: string;
   appliedPaymentReceivedTo: string;
+  appliedDebtDateFrom: string;
+  appliedDebtDateTo: string;
   myResellers: AgentReseller[];
   formatDate: (date: Date) => string;
   formatNumber: (value: number, options?: { suffix?: string }) => string;
@@ -112,6 +114,22 @@ function resolveExportMode(status?: number): ExportMode {
   return 'all';
 }
 
+function matchesDebtDateRange(debt: Debt, fromYmd: string, toYmd: string): boolean {
+  const from = fromYmd.trim();
+  const to = toYmd.trim();
+  if (!from && !to) return true;
+  const ymd = getDatePart(debt.debtDate);
+  if (!ymd) return false;
+  if (from && ymd < from) return false;
+  if (to && ymd > to) return false;
+  return true;
+}
+
+function matchesDebtStatus(debt: Debt, status?: number): boolean {
+  if (status === undefined || status === null) return true;
+  return debt.status === status;
+}
+
 const DebtsRegionExcelExport: React.FC<Props> = ({
   open,
   onClose,
@@ -125,6 +143,8 @@ const DebtsRegionExcelExport: React.FC<Props> = ({
   appliedFilters,
   appliedPaymentReceivedFrom,
   appliedPaymentReceivedTo,
+  appliedDebtDateFrom,
+  appliedDebtDateTo,
   myResellers,
   formatDate,
   formatNumber,
@@ -152,16 +172,22 @@ const DebtsRegionExcelExport: React.FC<Props> = ({
           : undefined,
         paymentCreatedAtFrom: ymdToPaymentCreatedAtFromUtc(appliedPaymentReceivedFrom) || undefined,
         paymentCreatedAtTo: ymdToPaymentCreatedAtToUtc(appliedPaymentReceivedTo) || undefined,
+        debtDateFrom: appliedDebtDateFrom.trim() || undefined,
+        debtDateTo: appliedDebtDateTo.trim() || undefined,
         debtDescription: appliedFilters.debtDescription?.trim() || undefined,
         ...buildRegionResellerFilterParams(regionId, resellerId, myResellers),
       };
 
       const response = await fetchDebtsWithCache(online, params, showOverdueOnly);
-      const debts = response?.data ?? [];
+      const debts = (response?.data ?? []).filter(
+        (debt) =>
+          matchesDebtStatus(debt, appliedFilters.status) &&
+          matchesDebtDateRange(debt, appliedDebtDateFrom, appliedDebtDateTo)
+      );
       const subscriberDebts = groupDebtsBySubscriber(debts);
 
       if (subscriberDebts.length === 0) {
-        showError('لا توجد بيانات', 'لا توجد ديون مطابقة للمنطقة والرسيلر المحددين.');
+        showError('لا توجد بيانات', 'لا توجد ديون مطابقة للفلاتر المحددة.');
         return;
       }
 
@@ -276,6 +302,22 @@ const DebtsRegionExcelExport: React.FC<Props> = ({
               <span className="font-medium">الرسيلر:</span>{' '}
               {resellerName || (resellerId ? resellerId : '— غير محدد —')}
             </p>
+            {(appliedDebtDateFrom || appliedDebtDateTo) && (
+              <p className="text-gray-700 dark:text-gray-300">
+                <span className="font-medium">تاريخ الدين:</span>{' '}
+                {appliedDebtDateFrom || '—'} إلى {appliedDebtDateTo || '—'}
+              </p>
+            )}
+            {appliedFilters.status === DebtStatus.Unpaid && (
+              <p className="text-gray-700 dark:text-gray-300">
+                <span className="font-medium">الحالة:</span> غير مدفوع
+              </p>
+            )}
+            {appliedFilters.status === DebtStatus.Paid && (
+              <p className="text-gray-700 dark:text-gray-300">
+                <span className="font-medium">الحالة:</span> مدفوع
+              </p>
+            )}
           </div>
 
           {!canExport && (
