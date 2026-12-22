@@ -1099,6 +1099,29 @@ export interface AgentRegion {
   resellers?: AgentReseller[];
 }
 
+export interface WhatsAppBroadcastPreview {
+  regionId: string;
+  regionName: string;
+  whatsAppSessionId?: string | null;
+  subscriberCount: number;
+  withPhoneCount: number;
+}
+
+export interface WhatsAppBroadcastJob {
+  jobId: string;
+  regionId: string;
+  regionName: string;
+  status: 'running' | 'completed' | 'failed' | string;
+  total: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  delaySeconds: number;
+  lastError?: string | null;
+  startedAt: string;
+  finishedAt?: string | null;
+}
+
 export interface AgentRegionCreateRequest {
   name: string;
   displayOrder?: number;

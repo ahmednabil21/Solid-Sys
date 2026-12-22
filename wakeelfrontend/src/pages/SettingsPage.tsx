@@ -7,6 +7,7 @@ import WifiLoaderComponent from '../components/WifiLoaderComponent';
 import SubscriberPhonesUpdateSection from '../components/SubscriberPhonesUpdateSection';
 import SubscriberExcelImportSection from '../components/SubscriberExcelImportSection';
 import ActivationExcelImportSection from '../components/ActivationExcelImportSection';
+import BroadcastWhatsAppSection from '../components/BroadcastWhatsAppSection';
 import {
   setActivationMessageSettings,
   PLACEHOLDERS,
@@ -528,6 +529,7 @@ function SettingsPage() {
     | 'details'
     | 'debtAlert'
     | 'customMessage'
+    | 'broadcastMessage'
     | 'resellers'
     | 'serviceFees'
     | 'sas'
@@ -2622,6 +2624,10 @@ function SettingsPage() {
             <ActivationExcelImportSection />
           )}
 
+          {isAgentOrSubAgentOrEmployee && activeSection === 'broadcastMessage' && (
+            <BroadcastWhatsAppSection regions={myRegions} regionsLoading={regionsLoading} />
+          )}
+
           {/* قالب رسالة خاصة — حسب المنطقة، يُرسل كما هو لأي مشترك بدون مكانات */}
           {isAgentOrSubAgent && activeSection === 'customMessage' && (
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
@@ -4466,6 +4472,20 @@ function SettingsPage() {
                   <span>قالب رسالة خاصة</span>
                 </button>
               )}
+              {isAgentOrSubAgent && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('broadcastMessage')}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 text-right rounded-lg transition-colors ${
+                    activeSection === 'broadcastMessage'
+                      ? 'bg-primary-100 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                  }`}
+                >
+                  <Megaphone className="h-5 w-5 flex-shrink-0" />
+                  <span>رسالة عامة</span>
+                </button>
+              )}
               {isAdmin && (
                 <button
                   type="button"
@@ -4564,6 +4584,18 @@ function SettingsPage() {
                   >
                     <MessageCircle className="h-5 w-5 flex-shrink-0" />
                     <span>ربط واتساب</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('broadcastMessage')}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 text-right rounded-lg transition-colors ${
+                      activeSection === 'broadcastMessage'
+                        ? 'bg-primary-100 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                        : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                    }`}
+                  >
+                    <Megaphone className="h-5 w-5 flex-shrink-0" />
+                    <span>رسالة عامة</span>
                   </button>
                 </>
               )}

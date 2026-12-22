@@ -162,6 +162,8 @@ import {
   AgentRegion,
   AgentRegionCreateRequest,
   AgentRegionUpdateRequest,
+  WhatsAppBroadcastPreview,
+  WhatsAppBroadcastJob,
   ServiceFees,
   ServiceFeesCreateRequest,
   ServiceFeesUpdateRequest,
@@ -4249,6 +4251,34 @@ class ApiService {
     await this.api.post(`/subscribers/${subscriberId}/send-whatsapp-custom`, undefined, {
       timeout: ApiService.WHATSAPP_SEND_TIMEOUT_MS,
     });
+  }
+
+  async previewWhatsAppBroadcast(regionId: string): Promise<WhatsAppBroadcastPreview> {
+    const response = await this.api.get<WhatsAppBroadcastPreview>('/subscribers/whatsapp-broadcast/preview', {
+      params: { regionId },
+    });
+    return response.data;
+  }
+
+  async startWhatsAppBroadcast(regionId: string, message: string): Promise<WhatsAppBroadcastJob> {
+    const response = await this.api.post<WhatsAppBroadcastJob>('/subscribers/whatsapp-broadcast', {
+      regionId,
+      message,
+    });
+    return response.data;
+  }
+
+  async getWhatsAppBroadcastJob(jobId: string): Promise<WhatsAppBroadcastJob> {
+    const response = await this.api.get<WhatsAppBroadcastJob>(`/subscribers/whatsapp-broadcast/${jobId}`);
+    return response.data;
+  }
+
+  async getCurrentWhatsAppBroadcast(): Promise<WhatsAppBroadcastJob | null> {
+    const response = await this.api.get<WhatsAppBroadcastJob>('/subscribers/whatsapp-broadcast/current', {
+      validateStatus: (status) => status === 200 || status === 204,
+    });
+    if (response.status === 204 || !response.data || typeof response.data !== 'object') return null;
+    return response.data;
   }
 
   /** اعتماد SAS للوكلاء (أدمن فقط) مع ترقيم وبحث وفرز */
