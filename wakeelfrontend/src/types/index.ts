@@ -2551,7 +2551,7 @@ export interface MasterTransferItem {
   username?: string | null;
   renewalDate: string;
   newExpirationDate: string;
-  /** تاريخ التحويل: رفع الصورة أو تاريخ التفعيل/التسديد */
+  /** وقت التفعيل أو التسديد بتوقيت بغداد */
   transferDate?: string | null;
   /** مبلغ الاشتراك (سعر التفعيل) أو مبلغ تسديد الدين */
   transferAmount: number;

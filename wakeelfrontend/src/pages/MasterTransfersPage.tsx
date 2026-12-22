@@ -35,6 +35,38 @@ function isPdfUrl(url: string): boolean {
   return /\.pdf($|\?)/i.test(url);
 }
 
+/** تواريخ الـ API قد تأتي كوقت بغداد بدون منطقة زمنية. */
+function parseMasterApiDateTime(value?: string | null): Date | null {
+  if (!value) return null;
+  const s = value.trim();
+  if (!s) return null;
+  if (/Z$/i.test(s) || /[+-]\d{2}:\d{2}$/.test(s)) {
+    const zoned = new Date(s);
+    return Number.isNaN(zoned.getTime()) ? null : zoned;
+  }
+  const iso = s.includes('T') ? s : `${s}T00:00:00`;
+  const baghdad = new Date(`${iso}+03:00`);
+  return Number.isNaN(baghdad.getTime()) ? null : baghdad;
+}
+
+function formatMasterBaghdadDateTime(
+  value: string | null | undefined,
+  locale: string
+): string {
+  const date = parseMasterApiDateTime(value);
+  if (!date) return '—';
+  return date.toLocaleString(locale, {
+    timeZone: 'Asia/Baghdad',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+}
+
 const MASTER_TRANSFERS_AGENT_KEY = 'wakeel_master_transfers_agentId';
 
 function todayDateInput(): string {
@@ -47,7 +79,7 @@ function todayDateInput(): string {
 
 const MasterTransfersPage: React.FC = () => {
   const { user } = useAuth();
-  const { formatNumber, formatDate } = useDigits();
+  const { formatNumber, locale } = useDigits();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isAdmin = user?.role === UserRole.Admin;
@@ -547,13 +579,13 @@ const MasterTransfersPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {formatDate(row.transferDate || row.renewalDate)}
+                        {formatMasterBaghdadDateTime(row.transferDate || row.renewalDate, locale)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {formatDate(row.renewalDate)}
+                        {formatMasterBaghdadDateTime(row.renewalDate, locale)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {formatDate(row.newExpirationDate)}
+                        {formatMasterBaghdadDateTime(row.newExpirationDate, locale)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {imgUrl ? (
