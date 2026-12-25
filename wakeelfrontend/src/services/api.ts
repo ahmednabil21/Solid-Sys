@@ -64,6 +64,8 @@ import {
   MonthlyReportListParams,
   IsolatedMonthlyAccountsResponse,
   IsolatedMonthlyAccountsListParams,
+  AccountingReconciliationParams,
+  AccountingReconciliationResponse,
   DailyHandoverCreateRequest,
   DailyHandoverUpdateRequest,
   DailyHandoverRecipient,
@@ -3706,6 +3708,42 @@ class ApiService {
     if (params?.agentId?.trim()) queryParams.agentId = params.agentId.trim();
     const response: AxiosResponse<Blob> = await this.api.get(
       '/IsolatedMonthlyAccounts/export/excel',
+      { params: queryParams, responseType: 'blob' }
+    );
+    return response.data;
+  }
+
+  async getAccountingReconciliation(
+    params?: AccountingReconciliationParams
+  ): Promise<AccountingReconciliationResponse> {
+    const queryParams: Record<string, string | number> = {};
+    if (params?.fromDate) queryParams.fromDate = params.fromDate;
+    if (params?.toDate) queryParams.toDate = params.toDate;
+    if (params?.regionId) queryParams.regionId = params.regionId;
+    if (params?.resellerId) queryParams.resellerId = params.resellerId;
+    if (params?.paymentMethod != null) queryParams.paymentMethod = params.paymentMethod;
+    if (params?.groupBy) queryParams.groupBy = params.groupBy;
+    if (params?.agentId?.trim()) queryParams.agentId = params.agentId.trim();
+    const response: AxiosResponse<AccountingReconciliationResponse> = await this.api.get(
+      '/AccountingReconciliation',
+      { params: queryParams }
+    );
+    return response.data;
+  }
+
+  async exportAccountingReconciliationToExcel(
+    params?: AccountingReconciliationParams
+  ): Promise<Blob> {
+    const queryParams: Record<string, string | number> = {};
+    if (params?.fromDate) queryParams.fromDate = params.fromDate;
+    if (params?.toDate) queryParams.toDate = params.toDate;
+    if (params?.regionId) queryParams.regionId = params.regionId;
+    if (params?.resellerId) queryParams.resellerId = params.resellerId;
+    if (params?.paymentMethod != null) queryParams.paymentMethod = params.paymentMethod;
+    if (params?.groupBy) queryParams.groupBy = params.groupBy;
+    if (params?.agentId?.trim()) queryParams.agentId = params.agentId.trim();
+    const response: AxiosResponse<Blob> = await this.api.get(
+      '/AccountingReconciliation/export/excel',
       { params: queryParams, responseType: 'blob' }
     );
     return response.data;

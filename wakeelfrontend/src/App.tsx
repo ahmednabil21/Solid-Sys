@@ -38,6 +38,7 @@ const UsersPage = lazy(() => import('./pages/UsersPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const MonthlyReportsPage = lazy(() => import('./pages/MonthlyReportsPage'));
 const IsolatedMonthlyAccountsPage = lazy(() => import('./pages/IsolatedMonthlyAccountsPage'));
+const AccountingPage = lazy(() => import('./pages/AccountingPage'));
 const ReceiptsPage = lazy(() => import('./pages/ReceiptsPage'));
 const BalancePage = lazy(() => import('./pages/BalancePage'));
 const ActivityLogPage = lazy(() => import('./pages/ActivityLogPage'));
@@ -316,6 +317,15 @@ function App() {
                   } />
                   */}
                   
+                  {/* المحاسبة الموحدة */}
+                  <Route path="accounting" element={
+                    <ProtectedRoute allowedRoles={[UserRole.Admin, UserRole.Agent, UserRole.SubAgent, UserRole.Employee]}>
+                      <EmployeePageGuard path="/admin/accounting">
+                        <AccountingPage />
+                      </EmployeePageGuard>
+                    </ProtectedRoute>
+                  } />
+
                   {/* الحسابات */}
                   <Route path="reports" element={
                     <ProtectedRoute allowedRoles={[UserRole.Admin, UserRole.Agent, UserRole.SubAgent, UserRole.Employee]}>

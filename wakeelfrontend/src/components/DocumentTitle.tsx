@@ -32,6 +32,7 @@ const PAGE_TITLES: Array<{ match: string | RegExp; title: string }> = [
   { match: '/admin/materials/disbursed', title: 'شاشة البيع' },
   { match: '/admin/materials', title: 'إدارة المواد' },
 
+  { match: '/admin/accounting', title: 'المحاسبة' },
   { match: '/admin/reports', title: 'الحسابات' },
   { match: '/admin/expenses/office', title: 'المصاريف العامة' },
   { match: '/admin/expenses/salary-sheet', title: 'كشوفات الموظفين' },

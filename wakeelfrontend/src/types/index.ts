@@ -3156,6 +3156,151 @@ export interface IsolatedMonthlyAccountsListParams {
   agentId?: string;
 }
 
+export interface AccountingReconciliationParams {
+  fromDate?: string;
+  toDate?: string;
+  regionId?: string;
+  resellerId?: string;
+  paymentMethod?: number;
+  groupBy?: 'day' | 'month';
+  agentId?: string;
+}
+
+export interface AccountingKpi {
+  activationCount: number;
+  paidActivationCount: number;
+  balanceDeductionTotal: number;
+  originalPriceTotal: number;
+  balanceDeductionOriginalPriceDiff: number;
+  serviceFeesCollected: number;
+  serviceFeesLedgerTotal: number;
+  serviceFeesRenewalTotal: number;
+  serviceFeesMismatchAmount: number;
+  cashbackAccrued: number;
+  cashbackFiberxRecorded: number;
+  subscriptionProfit: number;
+  grossProfit: number;
+  operatingOutflows: number;
+  balanceTopUps: number;
+  netProfitAfterOperatingOutflows: number;
+  cashIncoming: number;
+  masterIncoming: number;
+  customerWalletIncoming: number;
+  debtCollectionsTotal: number;
+  unpaidDeferredTotal: number;
+  paidByActivationDateSubscription: number;
+  paidByActivationDateFees: number;
+  paidByActivationDateDeduction: number;
+  paidByActivationDateCount: number;
+}
+
+export interface AccountingPeriodRow {
+  periodStart: string;
+  label: string;
+  activationCount: number;
+  balanceDeduction: number;
+  serviceFeesCollected: number;
+  cashbackAccrued: number;
+  paidSubscription: number;
+  masterMatchedIncoming: number;
+  debtCollections: number;
+  approvedOutflows: number;
+  balanceTopUps: number;
+  net: number;
+}
+
+export interface AccountingPaidActivation {
+  renewalId: string;
+  regionName: string;
+  resellerName: string;
+  subscriberName: string;
+  username: string;
+  agentCost: number;
+  subscriptionAmount: number;
+  serviceFeesAmount: number;
+  activationDate: string;
+  paymentDate?: string | null;
+  paymentMethod: ActivationPaymentMethod | number;
+  paymentMethodLabel: string;
+  paymentOutsideFilter: boolean;
+  activationOutsideFilter: boolean;
+}
+
+export interface AccountingDebtCollection {
+  paymentId: string;
+  subscriberName: string;
+  username: string;
+  category: string;
+  amount: number;
+  paymentDate: string;
+  activationDate?: string | null;
+  paymentMethod: ActivationPaymentMethod | number;
+  paymentMethodLabel: string;
+  activationOutsideFilter: boolean;
+}
+
+export interface AccountingMasterMatch {
+  source: string;
+  sourceId: string;
+  subscriberName: string;
+  username: string;
+  recordedAmount: number;
+  transferAmount?: number | null;
+  transferNumber?: string | null;
+  senderName?: string | null;
+  invoiceImageUrl?: string | null;
+  eventDate: string;
+  matched: boolean;
+  mismatchReason: string;
+}
+
+export interface AccountingOutflow {
+  kind: string;
+  kindLabel: string;
+  source: string;
+  regionName: string;
+  description: string;
+  amount: number;
+  date: string;
+  status: string;
+  countsInNet: boolean;
+  whatsAppSent: boolean;
+}
+
+export interface AccountingCourtesy {
+  renewalId: string;
+  subscriberName: string;
+  username: string;
+  regionName: string;
+  resellerName: string;
+  profileName?: string | null;
+  activationDate: string;
+  unpaidAmount: number;
+  notes?: string | null;
+}
+
+export interface AccountingAlert {
+  code: string;
+  message: string;
+  count: number;
+  amount: number;
+}
+
+export interface AccountingReconciliationResponse {
+  fromDate: string;
+  toDate: string;
+  groupBy: string;
+  canViewOutflows: boolean;
+  kpis: AccountingKpi;
+  periods: AccountingPeriodRow[];
+  paidActivations: AccountingPaidActivation[];
+  debtCollections: AccountingDebtCollection[];
+  masterMatches: AccountingMasterMatch[];
+  outflows: AccountingOutflow[];
+  courtesies: AccountingCourtesy[];
+  alerts: AccountingAlert[];
+}
+
 // --- مصاريف المكتب (Office Expenses) ---
 export interface OfficeExpense {
   id: string;

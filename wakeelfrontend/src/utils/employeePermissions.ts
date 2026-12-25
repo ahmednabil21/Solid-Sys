@@ -132,6 +132,12 @@ export const ADMIN_ROUTE_PERMISSIONS: AdminRoutePermissionRule[] = [
     legacyCheck: (u) => u.canPayDebt !== false,
   },
   {
+    pathPrefix: '/admin/accounting',
+    page: 'Accounts',
+    viewAction: 'view',
+    legacyCheck: (u) => u.canAccessAccounts !== false,
+  },
+  {
     pathPrefix: '/admin/reports',
     page: 'Accounts',
     viewAction: 'view',

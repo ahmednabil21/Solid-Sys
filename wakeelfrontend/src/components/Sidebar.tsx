@@ -226,6 +226,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, onToggleCollapse, onClos
       icon: Wallet,
       roles: [UserRole.Admin, UserRole.Agent, UserRole.SubAgent, UserRole.Employee],
       children: [
+        { name: 'المحاسبة', path: '/admin/accounting', requiresAccountsAccess: true },
         { name: 'الحسابات', path: '/admin/reports' },
         { name: 'المصاريف العامة', path: '/admin/expenses/office' },
         { name: 'الرصيد', path: '/admin/balance' },
@@ -301,6 +302,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, onToggleCollapse, onClos
   const restrictedEmployeeHiddenPaths = [
     '/admin/packages',
     '/admin/activity-log',
+    '/admin/accounting',
     '/admin/reports',
     '/admin/monthly-reports',
     '/admin/isolated-monthly-accounts',
