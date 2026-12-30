@@ -554,6 +554,7 @@ const SubscribersPage: React.FC = () => {
   const profileDropdownAddRef = useRef<HTMLDivElement>(null);
   /** يمنع إعادة ضبط المبلغ الواصل عند إعادة جلب قائمة الباقات دون تغيير الاختيار */
   const renewalProfileIdForAmountSyncRef = useRef<string>('');
+  const renewalFullyReceivedForAmountSyncRef = useRef(true);
   /** واصل = المبلغ كامل؛ غير واصل = إدخال المبلغ الواصل يدوياً */
   const [renewalAmountFullyReceived, setRenewalAmountFullyReceived] = useState(true);
   const RENEWAL_MODAL_STEPS = [
@@ -692,8 +693,7 @@ const SubscribersPage: React.FC = () => {
     agentResellerId: ''
   });
 
-  // Form state for renewal
-  const [renewalData, setRenewalData] = useState<RenewalData>({
+  const emptyRenewalData = (): RenewalData => ({
     subscriberId: '',
     newProfileId: '',
     paymentStatus: PaymentStatus.Paid,
@@ -710,6 +710,9 @@ const SubscribersPage: React.FC = () => {
     activationChannel: RenewalActivationChannel.Normal,
     masterInvoiceImageUrl: undefined,
   });
+
+  // Form state for renewal
+  const [renewalData, setRenewalData] = useState<RenewalData>(emptyRenewalData);
   const [masterInvoiceFileName, setMasterInvoiceFileName] = useState<string>('');
   const [masterInvoiceUploading, setMasterInvoiceUploading] = useState(false);
   const [ftthPanelActivating, setFtthPanelActivating] = useState(false);
@@ -1243,6 +1246,9 @@ const SubscribersPage: React.FC = () => {
   useEffect(() => {
     if (!showRenewalModal) {
       renewalProfileIdForAmountSyncRef.current = '';
+      renewalFullyReceivedForAmountSyncRef.current = true;
+      setRenewalAmountFullyReceived(true);
+      setRenewalData(emptyRenewalData());
       setActivationServiceFeesEnabled({});
       setActivationServiceFeesFullyPaid({});
       setFtthCompareSyncContext(null);
@@ -1338,8 +1344,10 @@ const SubscribersPage: React.FC = () => {
 
     const pid = renewalData.newProfileId;
     const profileSelectionChanged = renewalProfileIdForAmountSyncRef.current !== pid;
-    if (!profileSelectionChanged) return;
+    const fullyReceivedChanged = renewalFullyReceivedForAmountSyncRef.current !== renewalAmountFullyReceived;
+    if (!profileSelectionChanged && !fullyReceivedChanged) return;
     renewalProfileIdForAmountSyncRef.current = pid;
+    renewalFullyReceivedForAmountSyncRef.current = renewalAmountFullyReceived;
 
     const salePrice = selectedProfile.salePrice || 0;
     const isExtension = selectedProfile.packageType === ProfilePackageType.Extension;
@@ -1834,23 +1842,8 @@ const SubscribersPage: React.FC = () => {
       setPendingFtthCompareRowIndex(null);
     }
 
-    setRenewalData({
-      subscriberId: '',
-      newProfileId: '',
-      paymentStatus: PaymentStatus.Paid,
-      overrideSalePrice: 0,
-      amountPaid: 0,
-      notes: '',
-      remainingAmount: 0,
-      debtDescription: '',
-      debtDueDate: '',
-      serviceFeesId: '',
-      serviceFeesPrice: undefined,
-      serviceFeesAmountPaid: undefined,
-      activationPaymentMethod: ActivationPaymentMethod.Cash,
-      activationChannel: RenewalActivationChannel.Normal,
-      masterInvoiceImageUrl: undefined,
-    });
+    setRenewalAmountFullyReceived(true);
+    setRenewalData(emptyRenewalData());
     setMasterInvoiceFileName('');
     setMasterInvoiceUploading(false);
     setFtthPanelActivating(false);
@@ -2289,6 +2282,29 @@ const SubscribersPage: React.FC = () => {
     };
   };
 
+  const resolveRenewalSalePrice = () => {
+    if (renewalData.pinCardId) return pinPricing?.subscriberCost ?? 0;
+    const selectedProfile = renewalInfo?.availableProfiles?.find((p) => p.id === renewalData.newProfileId);
+    return selectedProfile?.salePrice || 0;
+  };
+
+  /** كاش/ماستر = المبلغ كامل افتراضياً؛ غير الواصل يبقى خياراً صريحاً في مرحلة التفعيل */
+  const applyImmediateActivationPayment = (method: ActivationPaymentMethod.Cash | ActivationPaymentMethod.Master) => {
+    setRenewalPaymentTypeChosen(true);
+    setRenewalAmountFullyReceived(true);
+    const salePrice = resolveRenewalSalePrice();
+    if (method === ActivationPaymentMethod.Cash) {
+      setMasterInvoiceFileName('');
+    }
+    setRenewalData((prev) => ({
+      ...prev,
+      activationChannel: RenewalActivationChannel.Normal,
+      activationPaymentMethod: method,
+      masterInvoiceImageUrl: method === ActivationPaymentMethod.Master ? prev.masterInvoiceImageUrl : undefined,
+      ...applyRenewalAmountsForProfile(salePrice, false, true),
+    }));
+  };
+
   const buildFtthPeriodRenewalPayload = (
     baseRenewal: RenewalData,
     period: FtthSyncPeriodDraft,
@@ -2393,11 +2409,12 @@ const SubscribersPage: React.FC = () => {
       }));
       return;
     }
+    setRenewalAmountFullyReceived(true);
     setRenewalData((prev) => ({
       ...prev,
       activationChannel: RenewalActivationChannel.Normal,
       activationPaymentMethod: ActivationPaymentMethod.Cash,
-      ...applyRenewalAmountsForProfile(salePrice, false, renewalAmountFullyReceived),
+      ...applyRenewalAmountsForProfile(salePrice, false, true),
     }));
   };
 
@@ -2657,6 +2674,22 @@ const SubscribersPage: React.FC = () => {
     });
     const firstServiceFee = serviceFeesItems[0];
     const pinSale = pinPricing?.subscriberCost ?? 0;
+    const salePrice = isExtension
+      ? 0
+      : isPinActivation
+        ? pinSale
+        : Number(renewalData.overrideSalePrice || selectedProfile?.salePrice || 0);
+    const isImmediatePayment =
+      !isExtension &&
+      !isDeferred &&
+      !isCustomerWallet &&
+      (paymentMethod === ActivationPaymentMethod.Cash || paymentMethod === ActivationPaymentMethod.Master);
+    const collectedAmount = isImmediatePayment
+      ? renewalAmountFullyReceived
+        ? salePrice
+        : Math.max(0, Number(renewalData.amountPaid) || 0)
+      : 0;
+    const collectedRemaining = isImmediatePayment ? Math.max(0, salePrice - collectedAmount) : 0;
 
     return {
       ...renewalData,
@@ -2669,14 +2702,20 @@ const SubscribersPage: React.FC = () => {
           ? PaymentStatus.Paid
           : isDeferred
             ? PaymentStatus.Unpaid
-            : renewalAmountFullyReceived
-              ? PaymentStatus.Paid
-              : renewalData.paymentStatus,
-      overrideSalePrice: isExtension ? 0 : isPinActivation ? pinSale : renewalData.overrideSalePrice || selectedProfile?.salePrice || 0,
-      amountPaid: isExtension || isDeferred || isCustomerWallet ? 0 : renewalData.amountPaid,
-      remainingAmount: isExtension || isCustomerWallet ? 0 : renewalData.remainingAmount,
-      debtDescription: isExtension || isCustomerWallet ? '' : renewalData.debtDescription,
-      debtDueDate: isExtension || isCustomerWallet ? '' : renewalData.debtDueDate,
+            : collectedRemaining > 0
+              ? PaymentStatus.Unpaid
+              : PaymentStatus.Paid,
+      overrideSalePrice: salePrice,
+      amountPaid: isDeferred || isCustomerWallet ? 0 : collectedAmount,
+      remainingAmount: isExtension || isCustomerWallet ? 0 : isDeferred ? salePrice : collectedRemaining,
+      debtDescription:
+        isExtension || isCustomerWallet
+          ? ''
+          : isDeferred || collectedRemaining > 0
+            ? (renewalData.debtDescription || '').trim() ||
+              `الباقي من المبلغ: ${formatNumber(isDeferred ? salePrice : collectedRemaining, { suffix: ' د.ع' })}`
+            : '',
+      debtDueDate: isExtension || isCustomerWallet || (!isDeferred && collectedRemaining === 0) ? '' : renewalData.debtDueDate,
       currentExpirationDate: renewalInfo?.expirationDate,
       renewalPeriod: isPinActivation ? 30 : selectedProfile?.renewalPeriod || 30,
       serviceFeesItems: serviceFeesItems.length > 0 ? serviceFeesItems : undefined,
@@ -4668,7 +4707,7 @@ const SubscribersPage: React.FC = () => {
                 )}
               </h2>
               <button
-                onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelMode(false); setPendingConfirmUsesFtthPanel(false); }}
+                onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelMode(false); setPendingConfirmUsesFtthPanel(false); setRenewalAmountFullyReceived(true); }}
                 className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors"
               >
                 <X className="h-5 w-5 text-gray-500 dark:text-gray-400" />
@@ -4693,7 +4732,7 @@ const SubscribersPage: React.FC = () => {
                     لم يتم العثور على بيانات المشترك المحدد. تأكد من أن المشترك موجود في القائمة.
                   </p>
                   <button
-                    onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelMode(false); setPendingConfirmUsesFtthPanel(false); }}
+                    onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelMode(false); setPendingConfirmUsesFtthPanel(false); setRenewalAmountFullyReceived(true); }}
                     className="mt-3 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors"
                   >
                     إغلاق
@@ -4944,9 +4983,6 @@ const SubscribersPage: React.FC = () => {
               <div className="space-y-4">
                 <h3 className="text-base font-semibold text-gray-900 dark:text-white">المرحلة 3 — نوع الدفع</h3>
                 {(() => {
-                  const selectedProfile = renewalInfo.availableProfiles?.find(
-                    (p) => p.id === renewalData.newProfileId
-                  );
                   const isDeferredPayment =
                     renewalData.activationPaymentMethod === ActivationPaymentMethod.Deferred;
                   return (
@@ -4957,20 +4993,7 @@ const SubscribersPage: React.FC = () => {
                       <div className="grid grid-cols-3 gap-3">
                         <button
                           type="button"
-                          onClick={() => {
-                            setRenewalPaymentTypeChosen(true);
-                            const salePrice = renewalData.pinCardId
-                              ? (pinPricing?.subscriberCost ?? 0)
-                              : selectedProfile?.salePrice || 0;
-                            setMasterInvoiceFileName('');
-                            setRenewalData((prev) => ({
-                              ...prev,
-                              activationChannel: RenewalActivationChannel.Normal,
-                              activationPaymentMethod: ActivationPaymentMethod.Cash,
-                              masterInvoiceImageUrl: undefined,
-                              ...applyRenewalAmountsForProfile(salePrice, false, renewalAmountFullyReceived),
-                            }));
-                          }}
+                          onClick={() => applyImmediateActivationPayment(ActivationPaymentMethod.Cash)}
                           className={`rounded-xl border-2 px-3 py-4 text-sm font-semibold transition-all duration-200 ${
                             (renewalData.activationPaymentMethod ?? ActivationPaymentMethod.Cash) ===
                               ActivationPaymentMethod.Cash && !isDeferredPayment
@@ -4982,18 +5005,7 @@ const SubscribersPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setRenewalPaymentTypeChosen(true);
-                            const salePrice = renewalData.pinCardId
-                              ? (pinPricing?.subscriberCost ?? 0)
-                              : selectedProfile?.salePrice || 0;
-                            setRenewalData((prev) => ({
-                              ...prev,
-                              activationChannel: RenewalActivationChannel.Normal,
-                              activationPaymentMethod: ActivationPaymentMethod.Master,
-                              ...applyRenewalAmountsForProfile(salePrice, false, renewalAmountFullyReceived),
-                            }));
-                          }}
+                          onClick={() => applyImmediateActivationPayment(ActivationPaymentMethod.Master)}
                           className={`rounded-xl border-2 px-3 py-4 text-sm font-semibold transition-all duration-200 ${
                             renewalData.activationPaymentMethod === ActivationPaymentMethod.Master
                               ? 'border-purple-600 bg-purple-600 text-white shadow-lg shadow-purple-500/30'
@@ -5716,7 +5728,7 @@ const SubscribersPage: React.FC = () => {
                 <div className="flex items-center gap-3">
                 <button
                   type="button"
-                    onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelMode(false); setPendingConfirmUsesFtthPanel(false); }}
+                    onClick={() => { setSelectedSubscriberForRenewal(null); setShowRenewalModal(false); setRenewalViaSasTab(false); setFtthDirectPanelMode(false); setPendingConfirmUsesFtthPanel(false); setRenewalAmountFullyReceived(true); }}
                   className="px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-md transition-colors"
                 >
                   إلغاء
