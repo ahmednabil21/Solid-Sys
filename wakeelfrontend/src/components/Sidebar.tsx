@@ -242,11 +242,12 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, onToggleCollapse, onClos
           roles: [UserRole.Admin, UserRole.Agent, UserRole.SubAgent],
           requiresInvoiceAccess: true,
         },
-        {
-          name: 'تحويلات الماستر',
-          path: '/admin/master-transfers',
-          requiresAccountsAccess: true,
-        },
+        // صفحة تحويلات الماستر معلّقة مؤقتاً
+        // {
+        //   name: 'تحويلات الماستر',
+        //   path: '/admin/master-transfers',
+        //   requiresAccountsAccess: true,
+        // },
       ],
     },
     // 7. إدارة الموظفين

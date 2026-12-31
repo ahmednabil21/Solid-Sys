@@ -62,8 +62,9 @@ const MainAgentSubAgentRenewalsPage = lazy(() => import('./pages/MainAgentSubAge
 const MainAgentSubAgentDebtsPage = lazy(() => import('./pages/MainAgentSubAgentDebtsPage'));
 const MainAgentSubAgentDailyAccountPage = lazy(() => import('./pages/MainAgentSubAgentDailyAccountPage'));
 const CustomerInvoicesPage = lazy(() => import('./pages/CustomerInvoicesPage'));
-const MasterTransfersPage = lazy(() => import('./pages/MasterTransfersPage'));
-const MasterTransferDisbursementsPage = lazy(() => import('./pages/MasterTransferDisbursementsPage'));
+// صفحة تحويلات الماستر معلّقة مؤقتاً
+// const MasterTransfersPage = lazy(() => import('./pages/MasterTransfersPage'));
+// const MasterTransferDisbursementsPage = lazy(() => import('./pages/MasterTransferDisbursementsPage'));
 const SubscriberMaintenanceRequestsPage = lazy(() => import('./pages/SubscriberMaintenanceRequestsPage'));
 const CallCenterPage = lazy(() => import('./pages/CallCenterPage'));
 const AppChatConversationsPage = lazy(() => import('./pages/AppChatConversationsPage'));
@@ -389,6 +390,8 @@ function App() {
                       </EmployeePageGuard>
                     </ProtectedRoute>
                   } />
+                  {/* صفحة تحويلات الماستر معلّقة مؤقتاً */}
+                  {/*
                   <Route path="master-transfers" element={
                     <ProtectedRoute allowedRoles={[UserRole.Admin, UserRole.Agent, UserRole.SubAgent, UserRole.Employee]}>
                       <EmployeePageGuard path="/admin/master-transfers">
@@ -403,6 +406,9 @@ function App() {
                       </EmployeePageGuard>
                     </ProtectedRoute>
                   } />
+                  */}
+                  <Route path="master-transfers" element={<Navigate to="/admin/dashboard" replace />} />
+                  <Route path="master-transfers/disbursements" element={<Navigate to="/admin/dashboard" replace />} />
 
                   {/* Debts - Admin, Agent, SubAgent, Employee */}
                   <Route path="debts" element={

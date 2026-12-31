@@ -11,24 +11,58 @@ import Pagination from '../components/Pagination';
 import PageSearchDateFilterBar from '../components/filters/PageSearchDateFilterBar';
 import { STANDARD_PAGE_SIZE_OPTIONS } from '../constants/pagination';
 
+function staticFilesOrigin(): string {
+  return apiService.getStaticFilesOrigin().replace(/\/+$/, '');
+}
+
+/** يمنع فتح منصة جني سولد عند عرض صور/ملفات الوصول داخل صفحة تحويلات الماستر. */
+function rewriteExternalMasterFileUrl(absoluteUrl: string): string {
+  try {
+    const parsed = new URL(absoluteUrl);
+    const host = parsed.hostname.toLowerCase();
+    const isForeignTransferApp =
+      host === 'janysolid.execute-iq.com' || host.endsWith('.janysolid.execute-iq.com');
+    if (!isForeignTransferApp) return absoluteUrl;
+
+    const path = `${parsed.pathname || ''}${parsed.search || ''}`;
+    if (!path || path === '/') return '';
+
+    const origin = staticFilesOrigin();
+    if (path.startsWith('/wakeel/')) {
+      return origin.endsWith('/wakeel') ? `${origin}${path.slice('/wakeel'.length)}` : `${origin}${path}`;
+    }
+    if (path.startsWith('/uploads/')) {
+      return origin.endsWith('/wakeel') ? `${origin}${path}` : `${origin}/wakeel${path}`;
+    }
+    return origin.endsWith('/wakeel') ? `${origin}${path}` : `${origin}/wakeel${path}`;
+  } catch {
+    return '';
+  }
+}
+
 function resolveImageUrl(url?: string | null): string {
   if (!url) return '';
   const u = url.trim();
   if (!u) return '';
-  if (/^https?:\/\//i.test(u)) return u;
 
-  const origin = apiService.getStaticFilesOrigin().replace(/\/+$/, '');
-  // المسارات المخزّنة: /wakeel/uploads/... أو /uploads/...
-  if (u.startsWith('/wakeel/')) {
-    // origin عادة https://host/wakeel — لا تكرر /wakeel
-    if (origin.endsWith('/wakeel')) return `${origin}${u.slice('/wakeel'.length)}`;
-    return `${origin}${u}`;
+  let resolved = '';
+  if (/^https?:\/\//i.test(u)) {
+    resolved = u;
+  } else {
+    const origin = staticFilesOrigin();
+    // المسارات المخزّنة: /wakeel/uploads/... أو /uploads/...
+    if (u.startsWith('/wakeel/')) {
+      // origin عادة https://host/wakeel — لا تكرر /wakeel
+      resolved = origin.endsWith('/wakeel') ? `${origin}${u.slice('/wakeel'.length)}` : `${origin}${u}`;
+    } else if (u.startsWith('/uploads/')) {
+      resolved = origin.endsWith('/wakeel') ? `${origin}${u}` : `${origin}/wakeel${u}`;
+    } else {
+      const path = u.startsWith('/') ? u : `/uploads/${u}`;
+      resolved = origin.endsWith('/wakeel') ? `${origin}${path}` : `${origin}/wakeel${path}`;
+    }
   }
-  if (u.startsWith('/uploads/')) {
-    return origin.endsWith('/wakeel') ? `${origin}${u}` : `${origin}/wakeel${u}`;
-  }
-  const path = u.startsWith('/') ? u : `/uploads/${u}`;
-  return origin.endsWith('/wakeel') ? `${origin}${path}` : `${origin}/wakeel${path}`;
+
+  return rewriteExternalMasterFileUrl(resolved);
 }
 
 function isPdfUrl(url: string): boolean {
@@ -604,6 +638,7 @@ const MasterTransfersPage: React.FC = () => {
                                 src={imgUrl}
                                 alt="فاتورة الماستر"
                                 className="h-14 w-14 object-cover"
+                                referrerPolicy="no-referrer"
                               />
                             )}
                           </button>
@@ -773,12 +808,19 @@ const MasterTransfersPage: React.FC = () => {
             </div>
             <div className="p-4 overflow-auto max-h-[calc(90vh-4rem)] flex items-center justify-center bg-gray-50 dark:bg-gray-950">
               {isPdfUrl(previewUrl) ? (
-                <iframe title="فاتورة الماستر" src={previewUrl} className="w-full h-[70vh] rounded" />
+                <iframe
+                  title="فاتورة الماستر"
+                  src={previewUrl}
+                  className="w-full h-[70vh] rounded"
+                  sandbox="allow-same-origin allow-scripts allow-downloads"
+                  referrerPolicy="no-referrer"
+                />
               ) : (
                 <img
                   src={previewUrl}
                   alt={previewName}
                   className="max-w-full max-h-[75vh] object-contain rounded"
+                  referrerPolicy="no-referrer"
                 />
               )}
             </div>
